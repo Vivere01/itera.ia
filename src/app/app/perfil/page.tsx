@@ -1,0 +1,259 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+export default function PerfilPage() {
+  const [email, setEmail] = useState("");
+  const [atual, setAtual] = useState("");
+  const [nova, setNova] = useState("");
+  const [confirmar, setConfirmar] = useState("");
+  const [verSenha, setVerSenha] = useState(false);
+  const [msg, setMsg] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
+  const [salvando, setSalvando] = useState(false);
+
+  // Assinatura Stripe
+  const [plano, setPlano] = useState<string>("free");
+  const [expira, setExpira] = useState<string | null>(null);
+  const [abrindoCheckout, setAbrindoCheckout] = useState(false);
+  const [msgCheckout, setMsgCheckout] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
+  const [avisoAssinatura, setAvisoAssinatura] = useState<"ok" | "cancel" | null>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j?.email) setEmail(j.email);
+        if (j?.plano) setPlano(j.plano);
+        if (j?.assinaturaExpiraEm) setExpira(j.assinaturaExpiraEm);
+      })
+      .catch(() => {});
+
+    // Retorno do Stripe Checkout (?assinar=ok | ?assinar=cancel)
+    const params = new URLSearchParams(window.location.search);
+    const a = params.get("assinar");
+    if (a === "ok" || a === "cancel") {
+      setAvisoAssinatura(a);
+      window.history.replaceState({}, "", "/app/perfil");
+    }
+  }, []);
+
+  async function assinar() {
+    setAbrindoCheckout(true);
+    setMsgCheckout(null);
+    try {
+      const res = await fetch("/api/stripe/checkout", { method: "POST" });
+      const json = await res.json();
+      if (!res.ok || !json.url) {
+        throw new Error(json.erro ?? "Falha ao abrir o checkout.");
+      }
+      window.location.href = json.url;
+      return; // navega para o Stripe
+    } catch (e) {
+      setMsgCheckout({
+        tipo: "erro",
+        texto: e instanceof Error ? e.message : "Falha ao abrir o checkout.",
+      });
+    }
+    setAbrindoCheckout(false);
+  }
+
+  async function trocar(e: React.FormEvent) {
+    e.preventDefault();
+    setMsg(null);
+
+    if (nova !== confirmar) {
+      setMsg({ tipo: "erro", texto: "As senhas não conferem." });
+      return;
+    }
+    if (nova.length < 6) {
+      setMsg({ tipo: "erro", texto: "A nova senha precisa de ao menos 6 caracteres." });
+      return;
+    }
+
+    setSalvando(true);
+    try {
+      const res = await fetch("/api/auth/me", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ atual, nova }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setMsg({ tipo: "erro", texto: json.erro ?? "Erro ao trocar a senha." });
+        return;
+      }
+      setMsg({ tipo: "ok", texto: "Senha alterada com sucesso!" });
+      setAtual("");
+      setNova("");
+      setConfirmar("");
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  const dataExpira = expira
+    ? new Date(expira).toLocaleDateString("pt-BR")
+    : null;
+
+  return (
+    <div className="max-w-lg space-y-8 animate-fade-up">
+      <div>
+        <h1 className="text-2xl font-bold">Perfil</h1>
+        <p className="mt-1 text-sm text-gray-500">Sua conta e segurança.</p>
+      </div>
+
+      {avisoAssinatura && (
+        <p
+          className={`rounded-lg border px-3 py-2 text-sm ${
+            avisoAssinatura === "ok"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+              : "border-amber-200 bg-amber-50 text-amber-800"
+          }`}
+        >
+          {avisoAssinatura === "ok"
+            ? "Pagamento confirmado! Seu plano PRO será ativado em instantes."
+            : "Checkout cancelado — nenhum valor foi cobrado."}
+        </p>
+      )}
+
+      <div className="card p-5">
+        <p className="text-xs uppercase tracking-wide text-gray-500">E-mail</p>
+        <p className="mt-1 font-medium">{email || "—"}</p>
+      </div>
+
+      {/* Plano / assinatura Stripe */}
+      <div className="card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs uppercase tracking-wide text-gray-500">
+              Plano atual
+            </p>
+            <p className="mt-1 font-medium">
+              {plano === "pro" ? (
+                <>
+                  ITERA.IA PRO{" "}
+                  <span className="text-emerald-600">✓ ativo</span>
+                </>
+              ) : (
+                "Grátis"
+              )}
+              {plano === "pro" && dataExpira && (
+                <span className="text-sm font-normal text-gray-500">
+                  {" "}
+                  — renova em {dataExpira}
+                </span>
+              )}
+            </p>
+          </div>
+          {plano !== "pro" && (
+            <button
+              className="btn-primary"
+              onClick={assinar}
+              disabled={abrindoCheckout}
+            >
+              {abrindoCheckout ? "Abrindo…" : "Assinar ITERA.IA PRO"}
+            </button>
+          )}
+        </div>
+        {msgCheckout && (
+          <p
+            className={`mt-3 rounded-lg px-3 py-2 text-sm ${
+              msgCheckout.tipo === "ok"
+                ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
+                : "border border-red-200 bg-red-50 text-red-600"
+            }`}
+          >
+            {msgCheckout.texto}
+          </p>
+        )}
+        {plano !== "pro" && (
+          <p className="mt-3 text-xs text-gray-500">
+            Assinatura recorrente via Stripe — cancele quando quiser.
+          </p>
+        )}
+      </div>
+
+      <form onSubmit={trocar} className="card space-y-4 p-6">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
+          Trocar senha
+        </h2>
+
+        <Campo
+          id="atual"
+          label="Senha atual"
+          tipo={verSenha ? "text" : "password"}
+          valor={atual}
+          onChange={setAtual}
+        />
+        <Campo
+          id="nova"
+          label="Nova senha"
+          tipo={verSenha ? "text" : "password"}
+          valor={nova}
+          onChange={setNova}
+        />
+        <Campo
+          id="confirmar"
+          label="Confirmar nova senha"
+          tipo={verSenha ? "text" : "password"}
+          valor={confirmar}
+          onChange={setConfirmar}
+        />
+
+        <button
+          type="button"
+          onClick={() => setVerSenha((v) => !v)}
+          className="text-xs text-gray-500 underline underline-offset-2 hover:text-gray-700"
+        >
+          {verSenha ? "Ocultar senhas" : "Ver senhas"}
+        </button>
+
+        {msg && (
+          <p
+            className={`rounded-lg px-3 py-2 text-sm ${
+              msg.tipo === "ok"
+                ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
+                : "border border-red-200 bg-red-50 text-red-600"
+            }`}
+          >
+            {msg.texto}
+          </p>
+        )}
+
+        <button type="submit" className="btn-primary" disabled={salvando}>
+          {salvando ? "Salvando..." : "Alterar senha"}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function Campo({
+  id,
+  label,
+  tipo,
+  valor,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  tipo: string;
+  valor: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className="label">{label}</label>
+      <input
+        id={id}
+        type={tipo}
+        className="input"
+        value={valor}
+        onChange={(e) => onChange(e.target.value)}
+        required
+        minLength={6}
+        autoComplete="off"
+      />
+    </div>
+  );
+}

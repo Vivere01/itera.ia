@@ -1,0 +1,113 @@
+-- ITERA.IA — schema Neon (Postgres)
+-- Executar: npm run db:migrate
+
+CREATE TABLE IF NOT EXISTS users (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  email       text NOT NULL UNIQUE,
+  senha_hash  text NOT NULL,
+  nome        text,
+  criado_em   timestamptz NOT NULL DEFAULT now()
+);
+
+-- Assinatura Stripe (plano PRO) — idempotente para já existir
+ALTER TABLE users ADD COLUMN IF NOT EXISTS stripe_customer_id text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS plano text NOT NULL DEFAULT 'free';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS assinatura_status text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS assinatura_expira_em timestamptz;
+
+-- Concursos alvo do usuário
+CREATE TABLE IF NOT EXISTS concursos (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id        uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  nome           text NOT NULL,
+  banca          text,
+  orgao          text,
+  cargo          text,
+  tempo_prova_min integer,
+  edital_text    text,
+  criado_em      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_concursos_user ON concursos(user_id);
+
+-- Matérias do concurso (com peso/quantidade de questões no edital)
+CREATE TABLE IF NOT EXISTS materias (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  concurso_id uuid NOT NULL REFERENCES concursos(id) ON DELETE CASCADE,
+  nome        text NOT NULL,
+  peso_pct    numeric(5,2),
+  qtd_questoes integer,
+  UNIQUE (concurso_id, nome)
+);
+CREATE INDEX IF NOT EXISTS idx_materias_concurso ON materias(concurso_id);
+
+-- Banco de questões (upload de provas antigas + cadastro manual)
+CREATE TABLE IF NOT EXISTS questoes (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  concurso_id uuid REFERENCES concursos(id) ON DELETE SET NULL,
+  materia     text NOT NULL DEFAULT 'Geral',
+  enunciado   text NOT NULL,
+  alt_a       text NOT NULL,
+  alt_b       text NOT NULL,
+  alt_c       text,
+  alt_d       text,
+  alt_e       text,
+  gabarito    char(1) NOT NULL CHECK (gabarito IN ('A','B','C','D','E')),
+  comentario  text,
+  fonte       text,               -- ex.: "TRT-SP 2022 - Q12"
+  criado_em   timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_questoes_user ON questoes(user_id);
+CREATE INDEX IF NOT EXISTS idx_questoes_materia ON questoes(user_id, materia);
+
+-- Simulados gerados
+CREATE TABLE IF NOT EXISTS simulados (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  concurso_id uuid REFERENCES concursos(id) ON DELETE SET NULL,
+  titulo      text NOT NULL,
+  tempo_min   integer NOT NULL DEFAULT 60,
+  status      text NOT NULL DEFAULT 'pendente', -- pendente | em_andamento | concluido
+  criado_em   timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_simulados_user ON simulados(user_id);
+
+CREATE TABLE IF NOT EXISTS simulado_questoes (
+  simulado_id uuid NOT NULL REFERENCES simulados(id) ON DELETE CASCADE,
+  questao_id  uuid NOT NULL REFERENCES questoes(id) ON DELETE CASCADE,
+  ordem       integer NOT NULL,
+  PRIMARY KEY (simulado_id, questao_id)
+);
+
+-- Tentativas (correção automática gera o resultado)
+CREATE TABLE IF NOT EXISTS tentativas (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  simulado_id  uuid NOT NULL REFERENCES simulados(id) ON DELETE CASCADE,
+  user_id      uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  iniciada_em  timestamptz NOT NULL DEFAULT now(),
+  entregue_em  timestamptz,
+  acertos      integer NOT NULL DEFAULT 0,
+  erros        integer NOT NULL DEFAULT 0,
+  brancos      integer NOT NULL DEFAULT 0,
+  nota         numeric(5,2) NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_tentativas_user ON tentativas(user_id);
+
+CREATE TABLE IF NOT EXISTS tentativa_respostas (
+  tentativa_id uuid NOT NULL REFERENCES tentativas(id) ON DELETE CASCADE,
+  questao_id   uuid NOT NULL REFERENCES questoes(id) ON DELETE CASCADE,
+  resposta     char(1),          -- NULL = em branco
+  correta      boolean NOT NULL,
+  PRIMARY KEY (tentativa_id, questao_id)
+);
+
+-- Revisão espaçada (Fase 3 — preparado desde já)
+CREATE TABLE IF NOT EXISTS revisoes (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id      uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  questao_id   uuid NOT NULL REFERENCES questoes(id) ON DELETE CASCADE,
+  proxima_em   timestamptz NOT NULL DEFAULT now(),
+  intervalo_dias integer NOT NULL DEFAULT 0,
+  UNIQUE (user_id, questao_id)
+);
+CREATE INDEX IF NOT EXISTS idx_revisoes_user ON revisoes(user_id, proxima_em);

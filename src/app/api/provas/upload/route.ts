@@ -1,0 +1,101 @@
+import { NextRequest, NextResponse } from "next/server";
+import { exigirSessao } from "@/lib/auth";
+import { query } from "@/lib/db";
+import { parseProva, classificarMateria } from "@/lib/prova";
+
+/**
+ * POST /api/provas/upload — importa prova antiga em texto.
+ *
+ * Body: {
+ *   texto: string,            // prova colada (enunciado + alternativas + gabarito)
+ *   concurso_id?: string|null,
+ *   materia?: string,         // matéria padrão (opcional)
+ *   fonte?: string            // ex.: "TRT-SP 2022"
+ * }
+ *
+ * Format aceito (flexível):
+ *   QUESTÃO 12 (ou Q12 / 12.)
+ *   Enunciado...
+ *   A) alt   B) alt   C) alt   D) alt   E) alt
+ *   Gabarito: C   (ou "Resposta: C", ou linha "GABARITO: 1-C 2-A ...")
+ *
+ * Classificação automática por matéria via palavras-chave quando
+ * `materia` não é informada. Ver `src/lib/prova.ts`.
+ */
+
+export async function POST(req: NextRequest) {
+  const sessao = await exigirSessao();
+
+  let body: {
+    texto?: string;
+    concurso_id?: string | null;
+    materia?: string;
+    fonte?: string;
+  };
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ erro: "JSON inválido." }, { status: 400 });
+  }
+
+  const texto = String(body.texto ?? "");
+  if (texto.trim().length < 50) {
+    return NextResponse.json(
+      { erro: "Texto muito curto. Cole a prova inteira (mín. 50 caracteres)." },
+      { status: 400 }
+    );
+  }
+
+  const questoes = parseProva(texto);
+  if (questoes.length === 0) {
+    return NextResponse.json(
+      {
+        erro:
+          "Nenhuma questão reconhecida. Formato esperado: 'QUESTÃO 1', alternativas 'A) ... B) ...' e 'Gabarito: C'.",
+      },
+      { status: 422 }
+    );
+  }
+
+  const materiaPadrao = String(body.materia ?? "").trim();
+  const fonte = String(body.fonte ?? "").trim() || null;
+  const concursoId =
+    typeof body.concurso_id === "string" && body.concurso_id
+      ? body.concurso_id
+      : null;
+
+  let inseridas = 0;
+  const porMateria = new Map<string, number>();
+
+  for (const q of questoes) {
+    const materia =
+      materiaPadrao || classificarMateria(`${q.enunciado} ${fonte ?? ""}`);
+
+    await query`
+      INSERT INTO questoes
+        (user_id, concurso_id, materia, enunciado, alt_a, alt_b, alt_c, alt_d, alt_e, gabarito, fonte)
+      VALUES (
+        ${sessao.userId},
+        ${concursoId}::uuid,
+        ${materia},
+        ${q.enunciado},
+        ${q.alternativas.A ?? ""},
+        ${q.alternativas.B ?? ""},
+        ${q.alternativas.C ?? null},
+        ${q.alternativas.D ?? null},
+        ${q.alternativas.E ?? null},
+        ${q.gabarito ?? "A"},
+        ${fonte ? `${fonte} — Q${q.numero}` : `Q${q.numero}`}
+      )`;
+
+    inseridas++;
+    porMateria.set(materia, (porMateria.get(materia) ?? 0) + 1);
+  }
+
+  return NextResponse.json({
+    ok: true,
+    inseridas,
+    totalLidas: questoes.length,
+    porMateria: [...porMateria.entries()].map(([nome, qtd]) => ({ nome, qtd })),
+  });
+}

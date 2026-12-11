@@ -1,0 +1,223 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+
+type Questao = { id: string; materia: string };
+type Concurso = { id: string; nome: string; tempo_prova_min: number | null };
+
+export default function NovoSimuladoPage() {
+  const router = useRouter();
+  const [questoes, setQuestoes] = useState<Questao[]>([]);
+  const [concursos, setConcursos] = useState<Concurso[]>([]);
+
+  const [titulo, setTitulo] = useState("");
+  const [tempoMin, setTempoMin] = useState(60);
+  const [concursoId, setConcursoId] = useState("");
+  const [porMateria, setPorMateria] = useState<Record<string, number>>({});
+  const [gerando, setGerando] = useState(false);
+  const [msg, setMsg] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/questoes")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((qs: Questao[]) => setQuestoes(qs))
+      .catch(() => {});
+    fetch("/api/concursos")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((cs: Concurso[]) => {
+        setConcursos(cs);
+        if (cs[0]) {
+          setConcursoId(cs[0].id);
+          if (cs[0].tempo_prova_min) setTempoMin(cs[0].tempo_prova_min);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  // Matérias disponíveis = matérias existentes no banco
+  const disponiveis = useMemo(() => {
+    const mapa = new Map<string, number>();
+    for (const q of questoes) mapa.set(q.materia, (mapa.get(q.materia) ?? 0) + 1);
+    return [...mapa.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [questoes]);
+
+  const totalPedido = Object.values(porMateria).reduce((a, b) => a + b, 0);
+
+  async function gerar(e: React.FormEvent) {
+    e.preventDefault();
+    setMsg(null);
+
+    const materias = Object.entries(porMateria)
+      .filter(([, qtd]) => qtd > 0)
+      .map(([nome, qtd]) => ({ nome, qtd }));
+
+    if (materias.length === 0) {
+      setMsg({ tipo: "erro", texto: "Escolha a quantidade em ao menos uma matéria." });
+      return;
+    }
+
+    setGerando(true);
+    try {
+      const res = await fetch("/api/simulados", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          titulo: titulo || null,
+          tempoMin,
+          concurso_id: concursoId || null,
+          materias,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setMsg({ tipo: "erro", texto: json.erro ?? "Erro ao gerar simulado." });
+        return;
+      }
+      router.push(`/app/simulados/${json.id}`);
+    } finally {
+      setGerando(false);
+    }
+  }
+
+  return (
+    <div className="space-y-8 animate-fade-up">
+      <div>
+        <h1 className="text-2xl font-bold">Novo simulado</h1>
+        <p className="mt-1 text-sm text-gray-500">
+          Defina questões por matéria e o cronômetro — no estilo da banca real.
+        </p>
+      </div>
+
+      <form onSubmit={gerar} className="card space-y-6 p-6">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="label" htmlFor="titulo">Título (opcional)</label>
+            <input
+              id="titulo"
+              className="input"
+              placeholder='ex.: "Simulado TRT — 1ª fase"'
+              value={titulo}
+              onChange={(e) => setTitulo(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="label" htmlFor="concurso">Concurso alvo (cabeçalho)</label>
+            <select
+              id="concurso"
+              className="input"
+              value={concursoId}
+              onChange={(e) => {
+                setConcursoId(e.target.value);
+                const c = concursos.find((x) => x.id === e.target.value);
+                if (c?.tempo_prova_min) setTempoMin(c.tempo_prova_min);
+              }}
+            >
+              <option value="">— sem cabeçalho —</option>
+              {concursos.map((c) => (
+                <option key={c.id} value={c.id}>{c.nome}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label className="label" htmlFor="tempo">Cronômetro (minutos)</label>
+          <input
+            id="tempo"
+            type="number"
+            min={1}
+            max={600}
+            className="input max-w-40"
+            value={tempoMin}
+            onChange={(e) => setTempoMin(Number(e.target.value))}
+          />
+        </div>
+
+        <div>
+          <p className="label">Questões por matéria</p>
+          {disponiveis.length === 0 ? (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+              Seu banco está vazio.{" "}
+              <a href="/app/banco" className="underline">
+                Suba uma prova antiga primeiro →
+              </a>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {disponiveis.map(([materia, max]) => (
+                <div
+                  key={materia}
+                  className="flex items-center justify-between rounded-lg border border-gray-200 bg-gray-50 px-4 py-2.5"
+                >
+                  <div>
+                    <p className="text-sm">{materia}</p>
+                    <p className="text-[11px] text-gray-500">{max} disponíveis</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      className="btn-ghost px-2 py-1"
+                      onClick={() =>
+                        setPorMateria((p) => ({
+                          ...p,
+                          [materia]: Math.max(0, (p[materia] ?? 0) - 1),
+                        }))
+                      }
+                    >
+                      −
+                    </button>
+                    <input
+                      type="number"
+                      min={0}
+                      max={max}
+                      className="input w-20 px-2 py-1 text-center"
+                      value={porMateria[materia] ?? 0}
+                      onChange={(e) =>
+                        setPorMateria((p) => ({
+                          ...p,
+                          [materia]: Math.min(max, Math.max(0, Number(e.target.value))),
+                        }))
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="btn-ghost px-2 py-1"
+                      onClick={() =>
+                        setPorMateria((p) => ({
+                          ...p,
+                          [materia]: Math.min(max, (p[materia] ?? 0) + 1),
+                        }))
+                      }
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {msg && (
+          <p
+            className={`rounded-lg px-3 py-2 text-sm ${
+              msg.tipo === "ok"
+                ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
+                : "border border-red-200 bg-red-50 text-red-600"
+            }`}
+          >
+            {msg.texto}
+          </p>
+        )}
+
+        <div className="flex items-center gap-4">
+          <button type="submit" className="btn-primary" disabled={gerando}>
+            {gerando ? "Gerando..." : `Gerar simulado (${totalPedido} questões)`}
+          </button>
+          <a href="/app/simulados" className="btn-ghost">Cancelar</a>
+        </div>
+      </form>
+    </div>
+  );
+}

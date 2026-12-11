@@ -1,0 +1,29 @@
+# Dependências
+node_modules/
+
+# Next.js
+.next/
+out/
+build/
+*.tsbuildinfo
+
+# Segredos — nunca versionar
+.env
+.env.local
+.env.*.local
+
+# Vercel
+.vercel/
+
+# Diversos
+npm-debug.log*
+yarn-error.log*
+.DS_Store
+*.pem
+
+# Ferramentas locais / caches
+.claude/
+.cursor/
+.mcp.json
+.ignore
+graft/.cache/

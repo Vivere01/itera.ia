@@ -1,0 +1,111 @@
+import { NextRequest, NextResponse } from "next/server";
+import { exigirSessao } from "@/lib/auth";
+import { query, queryOne } from "@/lib/db";
+
+type Params = { params: Promise<{ id: string }> };
+
+/**
+ * GET /api/tentativas/[id] → resultado completo da tentativa
+ * (nota, acertos/erros/brancos, desempenho por matéria e revisão questão a questão).
+ */
+export async function GET(_req: NextRequest, { params }: Params) {
+  const sessao = await exigirSessao();
+  const { id } = await params;
+
+  const tentativa = await queryOne<{
+    id: string;
+    simulado_id: string;
+    acertos: number;
+    erros: number;
+    brancos: number;
+    nota: number;
+    entregue_em: string;
+    titulo: string;
+    tempo_min: number;
+    banca: string | null;
+    concurso_nome: string | null;
+    cargo: string | null;
+  }>`
+    SELECT t.id, t.simulado_id, t.acertos, t.erros, t.brancos, t.nota,
+           t.entregue_em::text, s.titulo, s.tempo_min,
+           c.banca, c.nome AS concurso_nome, c.cargo
+    FROM tentativas t
+    JOIN simulados s ON s.id = t.simulado_id
+    LEFT JOIN concursos c ON c.id = s.concurso_id
+    WHERE t.id = ${id} AND t.user_id = ${sessao.userId}`;
+
+  if (!tentativa) {
+    return NextResponse.json({ erro: "Tentativa não encontrada." }, { status: 404 });
+  }
+
+  const questoes = await query<{
+    ordem: number;
+    questao_id: string;
+    materia: string;
+    enunciado: string;
+    alt_a: string;
+    alt_b: string;
+    alt_c: string | null;
+    alt_d: string | null;
+    alt_e: string | null;
+    gabarito: string;
+    resposta: string | null;
+    correta: boolean;
+  }>`
+    SELECT sq.ordem, q.id AS questao_id, q.materia, q.enunciado,
+           q.alt_a, q.alt_b, q.alt_c, q.alt_d, q.alt_e, q.gabarito,
+           tr.resposta, tr.correta
+    FROM simulado_questoes sq
+    JOIN questoes q ON q.id = sq.questao_id
+    LEFT JOIN tentativa_respostas tr
+      ON tr.tentativa_id = ${id} AND tr.questao_id = q.id
+    WHERE sq.simulado_id = ${tentativa.simulado_id}
+    ORDER BY sq.ordem`;
+
+  const porMateria = new Map<string, { acertos: number; total: number }>();
+  for (const q of questoes) {
+    const stat = porMateria.get(q.materia) ?? { acertos: 0, total: 0 };
+    stat.total++;
+    if (q.correta) stat.acertos++;
+    porMateria.set(q.materia, stat);
+  }
+
+  return NextResponse.json({
+    tentativa: {
+      id: tentativa.id,
+      titulo: tentativa.titulo,
+      nota: tentativa.nota,
+      acertos: tentativa.acertos,
+      erros: tentativa.erros,
+      brancos: tentativa.brancos,
+      total: questoes.length,
+      entregueEm: tentativa.entregue_em,
+      tempoMin: tentativa.tempo_min,
+      banca: tentativa.banca,
+      concursoNome: tentativa.concurso_nome,
+      cargo: tentativa.cargo,
+    },
+    porMateria: [...porMateria.entries()].map(([materia, s]) => ({
+      materia,
+      acertos: s.acertos,
+      total: s.total,
+      pct: Math.round((s.acertos / s.total) * 100),
+    })),
+    questoes: questoes.map((q) => ({
+      ordem: q.ordem,
+      questaoId: q.questao_id,
+      materia: q.materia,
+      enunciado: q.enunciado,
+      alternativas: [
+        { letra: "A", texto: q.alt_a },
+        { letra: "B", texto: q.alt_b },
+        ...(q.alt_c ? [{ letra: "C", texto: q.alt_c }] : []),
+        ...(q.alt_d ? [{ letra: "D", texto: q.alt_d }] : []),
+        ...(q.alt_e ? [{ letra: "E", texto: q.alt_e }] : []),
+      ],
+      gabarito: q.gabarito,
+      resposta: q.resposta,
+      correta: q.correta,
+    })),
+  });
+}

@@ -1,16 +1,11 @@
 import { cookies } from "next/headers";
-import { SignJWT, jwtVerify } from "jose";
+import { SignJWT } from "jose";
 import bcrypt from "bcryptjs";
 import { queryOne } from "./db";
+import { COOKIE_SESSAO, segredo, verificarToken } from "./jwt";
 
-const COOKIE = "itera_session";
+const COOKIE = COOKIE_SESSAO;
 const DIA = 60 * 60 * 24;
-
-function secret(): Uint8Array {
-  const s = process.env.AUTH_SECRET;
-  if (!s) throw new Error("AUTH_SECRET ausente (.env.local / Vercel).");
-  return new TextEncoder().encode(s);
-}
 
 export type Sessao = { userId: string; email: string };
 
@@ -33,7 +28,7 @@ export async function criarSessao(sessao: Sessao): Promise<void> {
     .setSubject(sessao.userId)
     .setIssuedAt()
     .setExpirationTime(`${DIA * 7}s`)
-    .sign(secret());
+    .sign(segredo());
 
   const store = await cookies();
   store.set(COOKIE, token, {
@@ -53,15 +48,7 @@ export async function encerrarSessao(): Promise<void> {
 /** Lê e valida o JWT. null = não logado. */
 export async function getSessao(): Promise<Sessao | null> {
   const store = await cookies();
-  const token = store.get(COOKIE)?.value;
-  if (!token) return null;
-  try {
-    const { payload } = await jwtVerify(token, secret());
-    if (!payload.sub) return null;
-    return { userId: payload.sub, email: String(payload.email ?? "") };
-  } catch {
-    return null;
-  }
+  return verificarToken(store.get(COOKIE)?.value);
 }
 
 /** Para páginas/rotas autenticadas — redireciona se não houver sessão. */

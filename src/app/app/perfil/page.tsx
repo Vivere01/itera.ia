@@ -16,7 +16,9 @@ export default function PerfilPage() {
   const [expira, setExpira] = useState<string | null>(null);
   const [abrindoCheckout, setAbrindoCheckout] = useState(false);
   const [msgCheckout, setMsgCheckout] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
-  const [avisoAssinatura, setAvisoAssinatura] = useState<"ok" | "cancel" | null>(null);
+  const [avisoAssinatura, setAvisoAssinatura] = useState<
+    "ok" | "cancel" | "necessario" | null
+  >(null);
 
   useEffect(() => {
     fetch("/api/auth/me")
@@ -29,9 +31,10 @@ export default function PerfilPage() {
       .catch(() => {});
 
     // Retorno do Stripe Checkout (?assinar=ok | ?assinar=cancel)
+    // ou bloqueio por plano (?assinar=necessario)
     const params = new URLSearchParams(window.location.search);
     const a = params.get("assinar");
-    if (a === "ok" || a === "cancel") {
+    if (a === "ok" || a === "cancel" || a === "necessario") {
       setAvisoAssinatura(a);
       window.history.replaceState({}, "", "/app/perfil");
     }
@@ -112,7 +115,9 @@ export default function PerfilPage() {
         >
           {avisoAssinatura === "ok"
             ? "Pagamento confirmado! Seu plano PRO será ativado em instantes."
-            : "Checkout cancelado — nenhum valor foi cobrado."}
+            : avisoAssinatura === "necessario"
+              ? "A ITERA.IA não tem plano grátis — assine o PRO para liberar a plataforma."
+              : "Checkout cancelado — nenhum valor foi cobrado."}
         </p>
       )}
 
@@ -135,7 +140,7 @@ export default function PerfilPage() {
                   <span className="text-emerald-600">✓ ativo</span>
                 </>
               ) : (
-                "Grátis"
+                "Nenhum plano ativo"
               )}
               {plano === "pro" && dataExpira && (
                 <span className="text-sm font-normal text-gray-500">

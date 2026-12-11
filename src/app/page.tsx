@@ -58,7 +58,7 @@ export default async function Home() {
 
         <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
           <Link href="/cadastro" className="btn-primary px-6 py-3 text-base">
-            Começar grátis
+            Começar agora
           </Link>
           <Suspense fallback={<span className="btn-ghost px-6 py-3 text-base">Já tenho conta</span>}>
             <AcaoHero />
@@ -75,36 +75,24 @@ export default async function Home() {
           ))}
         </div>
 
-        {/* Planos */}
-        <div className="mt-16 w-full max-w-4xl">
+        {/* Plano — a plataforma não tem plano grátis */}
+        <div className="mt-16 w-full max-w-xl">
           <h2 className="text-center text-sm font-semibold uppercase tracking-wide text-gray-500">
-            Planos
+            Plano
           </h2>
-          <div className="mt-6 grid gap-4 text-left sm:grid-cols-2">
-            <div className="card p-6">
-              <p className="text-sm font-semibold uppercase tracking-wide text-gray-500">
-                Grátis
-              </p>
-              <p className="mt-2 text-sm leading-relaxed text-gray-600">
-                Cadastre seu concurso alvo, monte o banco de questões e gere
-                simulados com correção automática.
-              </p>
-              <Link href="/cadastro" className="btn-ghost mt-5">
-                Começar grátis
-              </Link>
-            </div>
-            <div className="card border-violet-300 p-6">
-              <p className="text-sm font-semibold uppercase tracking-wide text-violet-700">
-                ITERA.IA PRO
-              </p>
-              <p className="mt-2 text-sm leading-relaxed text-gray-600">
-                Análise de edital por IA (Gemini), simulados ilimitados com
-                cabeçalho de banca real e o Cérebro Graft completo.
-              </p>
-              <Link href="/cadastro" className="btn-primary mt-5">
-                Assinar PRO
-              </Link>
-            </div>
+          <div className="card border-violet-300 mt-6 p-6 text-left">
+            <p className="text-sm font-semibold uppercase tracking-wide text-violet-700">
+              ITERA.IA PRO
+            </p>
+            <p className="mt-2 text-sm leading-relaxed text-gray-600">
+              Análise de edital por IA (Gemini), banco de questões com importação
+              de prova em arquivo (.txt/.pdf), simulados ilimitados com
+              cabeçalho de banca real, correção automática e o Cérebro Graft
+              completo.
+            </p>
+            <Link href="/cadastro" className="btn-primary mt-5">
+              Criar conta e assinar
+            </Link>
           </div>
         </div>
       </section>

@@ -44,25 +44,22 @@ export async function POST(req: NextRequest) {
   async function diagnosticarConfig(): Promise<Record<string, unknown>> {
     try {
       const lista = await stripe().paymentMethodConfigurations.list({ limit: 10 });
-      const cfgs = lista.data.map((c) => {
-        const o = c as unknown as Record<string, Record<string, { active?: boolean }> & {
-          name?: string; country?: string; is_default?: boolean; active?: boolean;
-        }>;
-        return {
-          id: o.id,
-          nome: o.name,
-          pais: o.country,
-          padrao: o.is_default,
-          ativa: o.active,
-          card: o.card?.active ?? null,
-          boleto: o.boleto?.active ?? null,
-          pix: o.pix?.active ?? null,
-          applePay: o.apple_pay?.active ?? null,
-        };
-      });
-      return { cfgs };
+      const bruto = JSON.parse(JSON.stringify(lista.data)) as unknown;
+      // Teste direto: força uma sessão só com Pix. Se a conta não tiver
+      // Pix disponível, o Stripe devolve erro com o motivo.
+      let probePix: string;
+      try {
+        const s = await stripe().checkout.sessions.create({
+          ...base,
+          allowed_payment_method_types: ["pix"],
+        });
+        probePix = "ok (tipos: " + JSON.stringify(s.payment_method_types) + ")";
+      } catch (e) {
+        probePix = "erro: " + (e instanceof Error ? e.message : String(e));
+      }
+      return { bruto, probePix };
     } catch (e) {
-      return { cfgs: "erro: " + (e instanceof Error ? e.message : String(e)) };
+      return { bruto: "erro: " + (e instanceof Error ? e.message : String(e)) };
     }
   }
 

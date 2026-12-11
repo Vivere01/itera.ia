@@ -1,35 +1,44 @@
 import { neon } from "@neondatabase/serverless";
+import type { NeonQueryFunction } from "@neondatabase/serverless";
 
 /**
  * Conexão Neon (serverless) — funciona na Vercel e localmente.
  * O driver usa HTTP por query, não há pool para gerenciar.
+ *
+ * Inicialização LAZY: o cliente só é criado na primeira query. Assim um
+ * `next build` sem as env vars de banco não quebra — o erro (claro) só
+ * aparece em runtime, na primeira consulta.
  */
 
-/**
- * URL do banco — aceita os nomes que a Vercel/Neon criam automaticamente
- * (POSTGRES_URL vem da integração; DATABASE_URL é o nosso padrão local).
- */
-const urlBanco =
-  process.env.DATABASE_URL ||
-  process.env.POSTGRES_URL ||
-  process.env.POSTGRES_PRISMA_URL ||
-  process.env.NEON_DATABASE_URL ||
-  null;
+let cliente: NeonQueryFunction<false, false> | null = null;
 
-if (!urlBanco) {
-  throw new Error(
-    "Banco não configurado: defina DATABASE_URL (ou POSTGRES_URL) — veja .env.example."
-  );
+function sql(): NeonQueryFunction<false, false> {
+  if (!cliente) {
+    // Aceita os nomes que a Vercel/Neon criam automaticamente
+    // (POSTGRES_URL vem da integração; DATABASE_URL é o nosso padrão local).
+    const urlBanco =
+      process.env.DATABASE_URL ||
+      process.env.POSTGRES_URL ||
+      process.env.POSTGRES_PRISMA_URL ||
+      process.env.NEON_DATABASE_URL ||
+      null;
+
+    if (!urlBanco) {
+      throw new Error(
+        "Banco não configurado: defina DATABASE_URL (ou POSTGRES_URL) — veja .env.example."
+      );
+    }
+    cliente = neon(urlBanco);
+  }
+  return cliente;
 }
-
-const sql = neon(urlBanco);
 
 /** Query parametrizada. Ex.: query`SELECT * FROM users WHERE id = ${id}` */
 export async function query<T = Record<string, unknown>>(
   strings: TemplateStringsArray,
   ...values: unknown[]
 ): Promise<T[]> {
-  const rows = (await sql(strings, ...values)) as T[];
+  const rows = (await sql()(strings, ...values)) as T[];
   return rows;
 }
 
@@ -51,6 +60,6 @@ export async function rawQuery<T = Record<string, unknown>>(
   text: string,
   params: unknown[] = []
 ): Promise<T[]> {
-  const rows = (await sql.query(text, params)) as T[];
+  const rows = (await sql().query(text, params)) as T[];
   return rows;
 }

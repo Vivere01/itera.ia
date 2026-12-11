@@ -45,19 +45,16 @@ export async function POST(req: NextRequest) {
     try {
       const lista = await stripe().paymentMethodConfigurations.list({ limit: 10 });
       const bruto = JSON.parse(JSON.stringify(lista.data)) as unknown;
-      // Teste direto: força uma sessão só com Pix. Se a conta não tiver
-      // Pix disponível, o Stripe devolve erro com o motivo.
-      let probePix: string;
+      // Sonda: sessão idêntica SEM as opções de Pix, para comparar com a
+      // sessão principal (que sai com ["card","boleto"]).
+      let sondaSemPix: unknown;
       try {
-        const s = await stripe().checkout.sessions.create({
-          ...base,
-          allowed_payment_method_types: ["pix"],
-        });
-        probePix = "ok (tipos: " + JSON.stringify(s.payment_method_types) + ")";
+        const s = await stripe().checkout.sessions.create(base);
+        sondaSemPix = s.payment_method_types;
       } catch (e) {
-        probePix = "erro: " + (e instanceof Error ? e.message : String(e));
+        sondaSemPix = "erro: " + (e instanceof Error ? e.message : String(e));
       }
-      return { bruto, probePix };
+      return { bruto, sondaSemPix };
     } catch (e) {
       return { bruto: "erro: " + (e instanceof Error ? e.message : String(e)) };
     }

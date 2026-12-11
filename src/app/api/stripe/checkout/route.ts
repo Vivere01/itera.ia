@@ -57,6 +57,7 @@ export async function POST(req: NextRequest) {
     // banco na 1ª compra; as renovações são debitadas sozinhas.
     // payment_schedule deve ser igual ao intervalo do price (mensal aqui).
     let checkout;
+    let comPix = true;
     try {
       checkout = await stripe().checkout.sessions.create({
         ...base,
@@ -66,13 +67,19 @@ export async function POST(req: NextRequest) {
       });
     } catch (ePix) {
       // Pix ainda não habilitado na conta Stripe → cai só para cartão.
+      comPix = false;
       console.warn(
         "[stripe/checkout] Pix indisponível, criando só com cartão:",
         ePix instanceof Error ? ePix.message : ePix
       );
       checkout = await stripe().checkout.sessions.create(base);
     }
-    return NextResponse.json({ url: checkout.url });
+    return NextResponse.json({
+      url: checkout.url,
+      // Diagnóstico: tipos que o Stripe aceitou nesta sessão.
+      tipos: checkout.payment_method_types,
+      pixConfigurado: comPix,
+    });
   } catch (e) {
     console.error("[stripe/checkout]", e);
     return NextResponse.json(

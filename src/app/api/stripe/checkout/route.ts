@@ -41,6 +41,31 @@ export async function POST(req: NextRequest) {
 
   const origem = req.headers.get("origin") ?? "https://www.iteraia.confere.sbs";
 
+  async function diagnosticarConfig(): Promise<Record<string, unknown>> {
+    try {
+      const lista = await stripe().paymentMethodConfigurations.list({ limit: 10 });
+      const cfgs = lista.data.map((c) => {
+        const o = c as unknown as Record<string, Record<string, { active?: boolean }> & {
+          name?: string; country?: string; is_default?: boolean; active?: boolean;
+        }>;
+        return {
+          id: o.id,
+          nome: o.name,
+          pais: o.country,
+          padrao: o.is_default,
+          ativa: o.active,
+          card: o.card?.active ?? null,
+          boleto: o.boleto?.active ?? null,
+          pix: o.pix?.active ?? null,
+          applePay: o.apple_pay?.active ?? null,
+        };
+      });
+      return { cfgs };
+    } catch (e) {
+      return { cfgs: "erro: " + (e instanceof Error ? e.message : String(e)) };
+    }
+  }
+
   const base = {
     customer: clienteId,
     mode: "subscription" as const,
@@ -79,6 +104,7 @@ export async function POST(req: NextRequest) {
       // Diagnóstico: tipos que o Stripe aceitou nesta sessão.
       tipos: checkout.payment_method_types,
       pixConfigurado: comPix,
+      ...(await diagnosticarConfig()),
     });
   } catch (e) {
     console.error("[stripe/checkout]", e);

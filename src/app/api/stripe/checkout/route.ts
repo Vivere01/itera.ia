@@ -10,6 +10,17 @@ import { chaveStripe, PRICE_PRO, stripe } from "@/lib/stripe";
  * Body: {} (a sessão vem do cookie JWT)
  * Resp: { url } → redirecionar o navegador para lá.
  */
+
+/**
+ * Formas de pagamento aceitas no checkout.
+ *
+ * `allowed_payment_method_types` é um teto dinâmico: o Stripe ainda filtra
+ * o que não for compatível com a moeda, o valor e o cliente da sessão.
+ * Sem ele, a seleção dinâmica do Stripe pode esconder o Pix da lista mesmo
+ * com o Pix habilitado no Dashboard — por isso o explicitamos.
+ */
+const FORMAS = ["card", "boleto", "pix"];
+
 export async function POST(req: NextRequest) {
   if (!chaveStripe()) {
     return NextResponse.json(
@@ -41,29 +52,11 @@ export async function POST(req: NextRequest) {
 
   const origem = req.headers.get("origin") ?? "https://www.iteraia.confere.sbs";
 
-  async function diagnosticarConfig(): Promise<Record<string, unknown>> {
-    try {
-      const lista = await stripe().paymentMethodConfigurations.list({ limit: 10 });
-      const bruto = JSON.parse(JSON.stringify(lista.data)) as unknown;
-      // Sonda: sessão idêntica SEM as opções de Pix, para comparar com a
-      // sessão principal (que sai com ["card","boleto"]).
-      let sondaSemPix: unknown;
-      try {
-        const s = await stripe().checkout.sessions.create(base);
-        sondaSemPix = s.payment_method_types;
-      } catch (e) {
-        sondaSemPix = "erro: " + (e instanceof Error ? e.message : String(e));
-      }
-      return { bruto, sondaSemPix };
-    } catch (e) {
-      return { bruto: "erro: " + (e instanceof Error ? e.message : String(e)) };
-    }
-  }
-
   const base = {
     customer: clienteId,
     mode: "subscription" as const,
     line_items: [{ price: PRICE_PRO, quantity: 1 }],
+    allowed_payment_method_types: FORMAS,
     metadata: { user_id: sessao.userId },
     subscription_data: { metadata: { user_id: sessao.userId } },
     // Pagamento ok → Home. Cancelou → Perfil (com botão de assinar de novo).
@@ -76,7 +69,6 @@ export async function POST(req: NextRequest) {
     // banco na 1ª compra; as renovações são debitadas sozinhas.
     // payment_schedule deve ser igual ao intervalo do price (mensal aqui).
     let checkout;
-    let comPix = true;
     try {
       checkout = await stripe().checkout.sessions.create({
         ...base,
@@ -85,21 +77,17 @@ export async function POST(req: NextRequest) {
         },
       });
     } catch (ePix) {
-      // Pix ainda não habilitado na conta Stripe → cai só para cartão.
-      comPix = false;
+      // Pix rejeitado nesta conta/valor → cai para as formas restantes.
       console.warn(
-        "[stripe/checkout] Pix indisponível, criando só com cartão:",
+        "[stripe/checkout] Pix recusado, tentando sem ele:",
         ePix instanceof Error ? ePix.message : ePix
       );
-      checkout = await stripe().checkout.sessions.create(base);
+      checkout = await stripe().checkout.sessions.create({
+        ...base,
+        allowed_payment_method_types: ["card", "boleto"],
+      });
     }
-    return NextResponse.json({
-      url: checkout.url,
-      // Diagnóstico: tipos que o Stripe aceitou nesta sessão.
-      tipos: checkout.payment_method_types,
-      pixConfigurado: comPix,
-      ...(await diagnosticarConfig()),
-    });
+    return NextResponse.json({ url: checkout.url });
   } catch (e) {
     console.error("[stripe/checkout]", e);
     return NextResponse.json(

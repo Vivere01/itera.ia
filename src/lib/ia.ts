@@ -1,18 +1,20 @@
 /**
- * Cliente Google Gemini (API REST — sem SDK, zero dependências extras).
+ * Cliente de IA (API REST — sem SDK, zero dependências extras).
  *
  * A chave é lida de qualquer um destes nomes de env var, para funcionar
- * tanto no padrão da comunidade quanto como o usuário já cadastrou na Vercel:
+ * tanto no padrão da comunidade quanto como já foi cadastrado na Vercel:
  *   GEMINI_KEY | GEMINI_API_KEY | GEMINE_KEY
  *
- * Se nenhuma chave existir, `geminiDisponivel()` retorna false e as rotas
+ * Se nenhuma chave existir, `iaDisponivel()` retorna false e as rotas
  * caem automaticamente no modo heurístico (o app nunca fica bloqueado).
+ *
+ * O nome do provedor é detalhe de backend — nada aqui é exposto na UI.
  */
 
 const ENDPOINT =
   "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
 
-export function getGeminiKey(): string | null {
+export function getIaKey(): string | null {
   const key =
     process.env.GEMINI_KEY ||
     process.env.GEMINI_API_KEY ||
@@ -20,21 +22,21 @@ export function getGeminiKey(): string | null {
   return key && key.trim().length > 0 ? key.trim() : null;
 }
 
-export function geminiDisponivel(): boolean {
-  return getGeminiKey() !== null;
+export function iaDisponivel(): boolean {
+  return getIaKey() !== null;
 }
 
 type Json = Record<string, unknown>;
 
 /**
- * Chama o Gemini pedindo JSON puro (`responseMimeType: application/json`).
+ * Chama o modelo pedindo JSON puro (`responseMimeType: application/json`).
  * Retorna `{ ok: false }` em qualquer falha — o chamador decide o fallback.
  */
 export async function gerarJson<T>(
   prompt: string,
   opts: { system?: string; timeoutMs?: number } = {}
 ): Promise<{ ok: true; data: T } | { ok: false; motivo: string }> {
-  const key = getGeminiKey();
+  const key = getIaKey();
   if (!key) return { ok: false, motivo: "sem_chave" };
 
   const body: Json = {

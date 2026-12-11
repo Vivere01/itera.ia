@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { gerarJson, geminiDisponivel } from "@/lib/gemini";
+import { gerarJson, iaDisponivel } from "@/lib/ia";
 import { analisarEditalHeuristico, type EditalInfo } from "@/lib/edital";
 
 /**
  * POST /api/ia/edital
  * Body: { texto: string }  →  EditalInfo
  *
- * Tenta o Gemini; se não houver chave, a chave for inválida, ou o modelo
+ * Tenta a IA; se não houver chave, a chave for inválida, ou o modelo
  * falhar, cai automaticamente para as heurísticas locais (fonte: "heuristica").
  * O app nunca é bloqueado por falta de IA.
  */
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
   const heuristica = analisarEditalHeuristico(texto);
 
   // ── Tenta a IA ────────────────────────────────────────────────
-  if (geminiDisponivel()) {
+  if (iaDisponivel()) {
     const resultado = await gerarJson<RespostaIA>(PROMPT(texto), {
       system:
         "Você responde somente com JSON válido, sem comentários, sem markdown.",
@@ -81,7 +81,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(info);
     }
     // IA falhou → loga o motivo e segue para a heurística.
-    console.warn("[ia/edital] Gemini indisponível, usando heurística:", resultado.motivo);
+    console.warn("[ia/edital] IA indisponível, usando heurística:", resultado.motivo);
   }
 
   // ── Fallback heurístico ───────────────────────────────────────
@@ -90,5 +90,5 @@ export async function POST(req: NextRequest) {
 
 /** GET → status da IA (usado pela UI para mostrar "IA ativa" ou "modo heurístico"). */
 export async function GET() {
-  return NextResponse.json({ iaAtiva: geminiDisponivel() });
+  return NextResponse.json({ iaAtiva: iaDisponivel() });
 }

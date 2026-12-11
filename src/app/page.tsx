@@ -85,10 +85,10 @@ export default async function Home() {
               ITERA.IA PRO
             </p>
             <p className="mt-2 text-sm leading-relaxed text-gray-600">
-              Análise de edital por IA (Gemini), banco de questões com importação
-              de prova em arquivo (.txt/.pdf), simulados ilimitados com
-              cabeçalho de banca real, correção automática e o Cérebro Graft
-              completo.
+              Análise de edital por inteligência artificial, banco de questões
+              com importação de prova em arquivo (.txt/.pdf), simulados
+              ilimitados com cabeçalho de banca real, correção automática e o
+              Cérebro Graft completo.
             </p>
             <Link href="/cadastro" className="btn-primary mt-5">
               Criar conta e assinar

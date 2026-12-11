@@ -139,7 +139,7 @@ export default function ConcursosPage() {
               {iaAtiva === null
                 ? "verificando IA…"
                 : iaAtiva
-                  ? "✦ IA Gemini ativa"
+                  ? "✦ IA ativa"
                   : "⚙ modo heurístico (sem chave de IA)"}
             </span>
           </div>

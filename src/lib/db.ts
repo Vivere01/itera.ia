@@ -5,13 +5,24 @@ import { neon } from "@neondatabase/serverless";
  * O driver usa HTTP por query, não há pool para gerenciar.
  */
 
-if (!process.env.DATABASE_URL) {
+/**
+ * URL do banco — aceita os nomes que a Vercel/Neon criam automaticamente
+ * (POSTGRES_URL vem da integração; DATABASE_URL é o nosso padrão local).
+ */
+const urlBanco =
+  process.env.DATABASE_URL ||
+  process.env.POSTGRES_URL ||
+  process.env.POSTGRES_PRISMA_URL ||
+  process.env.NEON_DATABASE_URL ||
+  null;
+
+if (!urlBanco) {
   throw new Error(
-    "DATABASE_URL ausente. Copie .env.example para .env.local e preencha."
+    "Banco não configurado: defina DATABASE_URL (ou POSTGRES_URL) — veja .env.example."
   );
 }
 
-const sql = neon(process.env.DATABASE_URL);
+const sql = neon(urlBanco);
 
 /** Query parametrizada. Ex.: query`SELECT * FROM users WHERE id = ${id}` */
 export async function query<T = Record<string, unknown>>(

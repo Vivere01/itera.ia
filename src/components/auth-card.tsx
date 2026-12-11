@@ -42,11 +42,32 @@ export function AuthCard({ abaInicial = "entrar" }: { abaInicial?: "entrar" | "c
       const json = await res.json();
       if (!res.ok) {
         setErro(json.erro ?? "Falha. Tente novamente.");
+        setCarregando(false);
         return;
       }
+
+      // Plataforma não tem plano grátis: quem cria conta vai direto para o
+      // Checkout do Stripe e só depois cai na Home (/app).
+      if (aba === "criar") {
+        try {
+          const r = await fetch("/api/stripe/checkout", { method: "POST" });
+          const j = await r.json();
+          if (r.ok && j?.url) {
+            window.location.href = j.url; // sai da página (mantém "Abrindo...")
+            return;
+          }
+        } catch {
+          // sem checkout disponível → entra no app e assina pelo Perfil
+        }
+        router.push("/app");
+        router.refresh();
+        return;
+      }
+
       router.push("/app");
       router.refresh();
-    } finally {
+    } catch {
+      setErro("Falha de conexão. Tente novamente.");
       setCarregando(false);
     }
   }
@@ -201,10 +222,12 @@ export function AuthCard({ abaInicial = "entrar" }: { abaInicial?: "entrar" | "c
               className="w-full rounded-lg bg-[#1e2530] px-4 py-3 text-sm font-semibold text-white transition hover:bg-black disabled:opacity-60"
             >
               {carregando
-                ? "Aguarde..."
+                ? aba === "criar"
+                  ? "Abrindo o pagamento..."
+                  : "Aguarde..."
                 : aba === "entrar"
                   ? "Entrar no Itera.IA"
-                  : "Criar minha conta"}
+                  : "Criar conta e assinar"}
             </button>
           </form>
         </div>

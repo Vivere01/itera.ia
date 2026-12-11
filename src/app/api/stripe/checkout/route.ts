@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
       UPDATE users SET stripe_customer_id = ${clienteId} WHERE id = ${sessao.userId}`;
   }
 
-  const origem = req.headers.get("origin") ?? "http://localhost:3000";
+  const origem = req.headers.get("origin") ?? "https://www.iteraia.confere.sbs";
 
   try {
     const checkout = await stripe().checkout.sessions.create({
@@ -48,7 +48,8 @@ export async function POST(req: NextRequest) {
       line_items: [{ price: PRICE_PRO, quantity: 1 }],
       metadata: { user_id: sessao.userId },
       subscription_data: { metadata: { user_id: sessao.userId } },
-      success_url: `${origem}/app/perfil?assinar=ok`,
+      // Pagamento ok → Home. Cancelou → Perfil (com botão de assinar de novo).
+      success_url: `${origem}/app`,
       cancel_url: `${origem}/app/perfil?assinar=cancel`,
     });
     return NextResponse.json({ url: checkout.url });

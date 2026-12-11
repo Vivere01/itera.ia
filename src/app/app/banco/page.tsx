@@ -18,6 +18,7 @@ export default function BancoPage() {
   const [texto, setTexto] = useState("");
   const [fonte, setFonte] = useState("");
   const [enviando, setEnviando] = useState(false);
+  const [extraindo, setExtraindo] = useState(false);
 
   // Cadastro manual
   const [manual, setManual] = useState(false);
@@ -56,6 +57,43 @@ export default function BancoPage() {
     for (const q of questoes) mapa.set(q.materia, (mapa.get(q.materia) ?? 0) + 1);
     return [...mapa.entries()].sort((a, b) => b[1] - a[1]);
   }, [questoes]);
+
+  /** Lê um arquivo (.txt/.pdf) e joga o texto na caixa para revisão. */
+  async function lerArquivo(e: React.ChangeEvent<HTMLInputElement>) {
+    const input = e.target;
+    const arquivo = input.files?.[0];
+    if (!arquivo) return;
+
+    setMsg(null);
+    setExtraindo(true);
+    try {
+      const fd = new FormData();
+      fd.append("arquivo", arquivo);
+      const res = await fetch("/api/provas/extract", { method: "POST", body: fd });
+      const json = await res.json();
+      if (!res.ok) {
+        setMsg({ tipo: "erro", texto: json.erro ?? "Falha ao ler o arquivo." });
+        return;
+      }
+      const conteudo = String(json.texto ?? "");
+      if (!conteudo.trim()) {
+        setMsg({ tipo: "erro", texto: "O arquivo não contém texto legível." });
+        return;
+      }
+      setTexto((atual) => (atual.trim() ? `${atual}\n\n${conteudo}` : conteudo));
+      setMsg({
+        tipo: "ok",
+        texto: `Arquivo "${json.nome}" lido${
+          json.paginas ? ` (${json.paginas} páginas)` : ""
+        }. Revise o texto abaixo e clique em "Importar questões".`,
+      });
+    } catch {
+      setMsg({ tipo: "erro", texto: "Erro ao enviar o arquivo. Tente novamente." });
+    } finally {
+      setExtraindo(false);
+      input.value = "";
+    }
+  }
 
   async function enviarProva(e: React.FormEvent) {
     e.preventDefault();
@@ -111,7 +149,8 @@ export default function BancoPage() {
         <div>
           <h1 className="text-2xl font-bold">Banco de questões</h1>
           <p className="mt-1 text-sm text-gray-500">
-            Suba provas antigas (colando o texto) ou cadastre questões uma a uma.
+            Suba provas antigas (colando o texto ou enviando um arquivo .txt/.pdf)
+            ou cadastre questões uma a uma.
           </p>
         </div>
         <span className="text-sm text-gray-500">{questoes.length} questões</span>
@@ -157,6 +196,33 @@ export default function BancoPage() {
             />
           </div>
         </div>
+
+        {/* Importar arquivo (.txt / .pdf) */}
+        <div className="rounded-xl border border-dashed border-gray-300 bg-gray-50/70 px-4 py-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs leading-relaxed text-gray-600">
+              <strong className="font-semibold text-gray-700">Tem o arquivo?</strong>{" "}
+              Envie um <code className="rounded bg-white px-1 py-0.5 text-[11px]">.txt</code> ou{" "}
+              <code className="rounded bg-white px-1 py-0.5 text-[11px]">.pdf</code> — o texto
+              aparece na caixa abaixo para você revisar antes de importar.
+            </p>
+            <label
+              htmlFor="arquivo-prova"
+              className={`btn-ghost shrink-0 ${extraindo ? "pointer-events-none opacity-60" : ""}`}
+            >
+              {extraindo ? "⏳ Lendo arquivo..." : "📎 Escolher arquivo"}
+            </label>
+            <input
+              id="arquivo-prova"
+              type="file"
+              accept=".txt,.text,.md,.csv,.pdf,text/plain,application/pdf"
+              className="sr-only"
+              onChange={lerArquivo}
+              disabled={extraindo}
+            />
+          </div>
+        </div>
+
         <div>
           <label className="label" htmlFor="texto">Texto da prova</label>
           <textarea

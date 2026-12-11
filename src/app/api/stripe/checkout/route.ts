@@ -41,17 +41,37 @@ export async function POST(req: NextRequest) {
 
   const origem = req.headers.get("origin") ?? "https://www.iteraia.confere.sbs";
 
+  const base = {
+    customer: clienteId,
+    mode: "subscription" as const,
+    line_items: [{ price: PRICE_PRO, quantity: 1 }],
+    metadata: { user_id: sessao.userId },
+    subscription_data: { metadata: { user_id: sessao.userId } },
+    // Pagamento ok → Home. Cancelou → Perfil (com botão de assinar de novo).
+    success_url: `${origem}/app`,
+    cancel_url: `${origem}/app/perfil?assinar=cancel`,
+  };
+
   try {
-    const checkout = await stripe().checkout.sessions.create({
-      customer: clienteId,
-      mode: "subscription",
-      line_items: [{ price: PRICE_PRO, quantity: 1 }],
-      metadata: { user_id: sessao.userId },
-      subscription_data: { metadata: { user_id: sessao.userId } },
-      // Pagamento ok → Home. Cancelou → Perfil (com botão de assinar de novo).
-      success_url: `${origem}/app`,
-      cancel_url: `${origem}/app/perfil?assinar=cancel`,
-    });
+    // Pix Automático: o cliente autoriza a cobrança recorrente no app do
+    // banco na 1ª compra; as renovações são debitadas sozinhas.
+    // payment_schedule deve ser igual ao intervalo do price (mensal aqui).
+    let checkout;
+    try {
+      checkout = await stripe().checkout.sessions.create({
+        ...base,
+        payment_method_options: {
+          pix: { mandate_options: { payment_schedule: "monthly" } },
+        },
+      });
+    } catch (ePix) {
+      // Pix ainda não habilitado na conta Stripe → cai só para cartão.
+      console.warn(
+        "[stripe/checkout] Pix indisponível, criando só com cartão:",
+        ePix instanceof Error ? ePix.message : ePix
+      );
+      checkout = await stripe().checkout.sessions.create(base);
+    }
     return NextResponse.json({ url: checkout.url });
   } catch (e) {
     console.error("[stripe/checkout]", e);

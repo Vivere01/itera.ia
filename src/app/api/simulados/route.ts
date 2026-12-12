@@ -3,6 +3,9 @@ import { exigirSessao } from "@/lib/auth";
 import { query, queryOne } from "@/lib/db";
 import { gerarEInserirQuestoes, MAX_GERACAO } from "@/lib/gerar-questoes";
 
+// Pode completar lacunas de várias matérias com uma chamada de IA cada.
+export const maxDuration = 300;
+
 /** GET /api/simulados → lista de simulados do usuário */
 export async function GET() {
   const sessao = await exigirSessao();

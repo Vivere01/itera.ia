@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { gerarJson, iaDisponivel } from "@/lib/ia";
 import { analisarEditalHeuristico, type EditalInfo } from "@/lib/edital";
 
+// Análise do edital espera a resposta do modelo (dezenas de segundos).
+export const maxDuration = 60;
+
 /**
  * POST /api/ia/edital
  * Body: { texto: string }  →  EditalInfo

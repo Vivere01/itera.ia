@@ -11,8 +11,17 @@
  * O nome do provedor é detalhe de backend — nada aqui é exposto na UI.
  */
 
-const ENDPOINT =
-  "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+const BASE = "https://generativelanguage.googleapis.com/v1beta/models";
+
+/**
+ * Modelos tentados em ordem. Se o principal deixar de existir para a
+ * chave (a API responde 404 "no longer available"), cai para o próximo
+ * — o app nunca fica sem IA por mudança do provedor.
+ */
+const MODELOS = ["gemini-3.5-flash", "gemini-3.5-flash-lite"];
+
+/** Modelo que deu certo por último — evita re-testar o que deu 404. */
+let modeloAtivo: string | null = null;
 
 export function getIaKey(): string | null {
   const key =
@@ -39,6 +48,28 @@ export async function gerarJson<T>(
   const key = getIaKey();
   if (!key) return { ok: false, motivo: "sem_chave" };
 
+  const ordem = modeloAtivo
+    ? [modeloAtivo, ...MODELOS.filter((m) => m !== modeloAtivo)]
+    : MODELOS;
+
+  let ultimo: { ok: false; motivo: string } = { ok: false, motivo: "desconhecido" };
+  for (const modelo of ordem) {
+    const r = await chamarModelo<T>(key, modelo, prompt, opts);
+    if (r.ok) {
+      modeloAtivo = modelo;
+      return r;
+    }
+    ultimo = { ok: false, motivo: `${modelo}: ${r.motivo}` };
+  }
+  return ultimo;
+}
+
+async function chamarModelo<T>(
+  key: string,
+  modelo: string,
+  prompt: string,
+  opts: { system?: string; timeoutMs?: number }
+): Promise<{ ok: true; data: T } | { ok: false; motivo: string }> {
   const body: Json = {
     contents: [
       {
@@ -57,7 +88,7 @@ export async function gerarJson<T>(
   }
 
   try {
-    const res = await fetch(ENDPOINT, {
+    const res = await fetch(`${BASE}/${modelo}:generateContent`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

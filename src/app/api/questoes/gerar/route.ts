@@ -7,6 +7,9 @@ import {
   MAX_GERACAO,
 } from "@/lib/gerar-questoes";
 
+// Geração pode levar dezenas de segundos (chamada única à IA).
+export const maxDuration = 180;
+
 /**
  * POST /api/questoes/gerar — cria questões novas NO ESTILO das questões
  * já importadas do usuário (prova antiga em PDF/texto).

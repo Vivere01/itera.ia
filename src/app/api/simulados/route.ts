@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { exigirSessao } from "@/lib/auth";
 import { query, queryOne } from "@/lib/db";
+import { gerarEInserirQuestoes, MAX_GERACAO } from "@/lib/gerar-questoes";
 
 /** GET /api/simulados → lista de simulados do usuário */
 export async function GET() {
@@ -25,9 +26,13 @@ export async function GET() {
  *   titulo?: string,
  *   tempoMin: number,          // cronômetro configurável
  *   concurso_id?: string|null,
- *   materias: { nome: string, qtd: number }[]  // quantidade por matéria
+ *   materias: { nome: string, qtd: number }[],  // quantidade por matéria
+ *   completarComIa?: boolean   // cria questões novas no estilo das
+ *                              // importadas para fechar lacunas (padrão on)
  * }
- * Seleciona questões do banco, embaralha e cria o simulado.
+ * Seleciona questões do banco (as importadas do PDF), embaralha e cria
+ * o simulado. Faltando questão, gera novas no mesmo padrão de enunciado
+ * das importadas — ver `src/lib/gerar-questoes.ts`.
  */
 export async function POST(req: NextRequest) {
   const sessao = await exigirSessao();
@@ -37,6 +42,7 @@ export async function POST(req: NextRequest) {
     tempoMin?: number;
     concurso_id?: string | null;
     materias?: Array<{ nome: string; qtd: number }>;
+    completarComIa?: boolean;
   };
   try {
     body = await req.json();
@@ -64,16 +70,39 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const completarComIa = body.completarComIa !== false;
+
+  const concursoId =
+    typeof body.concurso_id === "string" && body.concurso_id
+      ? body.concurso_id
+      : null;
+
   // ── Busca questões disponíveis por matéria ──────────────────
   const escolhidas: Array<{ id: string; materia: string }> = [];
   const faltas: Array<{ materia: string; disponivel: number; pedido: number }> = [];
 
-  for (const m of materias) {
-    const disponiveis = await query<{ id: string }>`
+  const buscar = (nome: string, qtd: number) =>
+    query<{ id: string }>`
       SELECT id FROM questoes
-      WHERE user_id = ${sessao.userId} AND materia = ${m.nome}
+      WHERE user_id = ${sessao.userId} AND materia = ${nome}
       ORDER BY random()
-      LIMIT ${m.qtd}`;
+      LIMIT ${qtd}`;
+
+  for (const m of materias) {
+    let disponiveis = await buscar(m.nome, m.qtd);
+
+    // Lacuna → cria questões novas no estilo das já importadas.
+    if (completarComIa && disponiveis.length < m.qtd) {
+      const faltam = Math.min(m.qtd - disponiveis.length, MAX_GERACAO);
+      const criadas = await gerarEInserirQuestoes({
+        userId: sessao.userId,
+        materia: m.nome,
+        qtd: faltam,
+        concursoId,
+      });
+      if (criadas > 0) disponiveis = await buscar(m.nome, m.qtd);
+    }
+
     if (disponiveis.length < m.qtd) {
       faltas.push({
         materia: m.nome,
@@ -103,11 +132,6 @@ export async function POST(req: NextRequest) {
   const titulo =
     (body.titulo ?? "").trim() ||
     `Simulado — ${escolhidas.length} questões`;
-
-  const concursoId =
-    typeof body.concurso_id === "string" && body.concurso_id
-      ? body.concurso_id
-      : null;
 
   const simulado = await queryOne<{ id: string }>`
     INSERT INTO simulados (user_id, concurso_id, titulo, tempo_min)

@@ -15,6 +15,7 @@ export default function NovoSimuladoPage() {
   const [tempoMin, setTempoMin] = useState(60);
   const [concursoId, setConcursoId] = useState("");
   const [porMateria, setPorMateria] = useState<Record<string, number>>({});
+  const [completarComIa, setCompletarComIa] = useState(true);
   const [gerando, setGerando] = useState(false);
   const [msg, setMsg] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
 
@@ -67,6 +68,7 @@ export default function NovoSimuladoPage() {
           tempoMin,
           concurso_id: concursoId || null,
           materias,
+          completarComIa,
         }),
       });
       const json = await res.json();
@@ -198,6 +200,24 @@ export default function NovoSimuladoPage() {
             </div>
           )}
         </div>
+
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 accent-violet-600"
+            checked={completarComIa}
+            onChange={(e) => setCompletarComIa(e.target.checked)}
+          />
+          <span className="text-sm">
+            <span className="font-medium text-gray-700">
+              Completar com questões novas no estilo do meu banco
+            </span>
+            <span className="block text-xs text-gray-500">
+              Se faltar questão, criamos novas seguindo o padrão de enunciado das
+              provas que você importou.
+            </span>
+          </span>
+        </label>
 
         {msg && (
           <p

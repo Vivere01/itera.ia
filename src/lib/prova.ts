@@ -49,18 +49,26 @@ export function classificarMateria(texto: string): string {
 
 /**
  * Lê as alternativas de uma linha nos formatos:
- *   "A) texto" (uma por linha) · "A) x B) y C) z" (várias por linha)
+ *   "A) texto"  ·  "A) x B) y C) z"  ·  "(A) texto"   ← banca em PDF
+ *
  * Marcadores são só MAIÚSCULOS (evita falso positivo com " e)" no meio
  * do enunciado) e o texto entre marcadores pode conter qualquer letra.
  */
 function lerAlternativas(linha: string): Array<{ letra: string; texto: string }> {
-  const marca = /(?:^|\s)([A-E])\s*[).\-–]\s*/g;
+  // Estilo "(A) texto" — muito comum em prova digitalizada. Exige que a
+  // linha COMECE com o marcador: enunciado que cita "(A)" e "(B)" no meio
+  // da frase não deve virar alternativa.
+  const comParenteses = /^\s*\(\s*[A-E]\s*\)/.test(linha);
+  const marca = comParenteses
+    ? /\(\s*([A-E])\s*\)\s*/g
+    : /(?:^|\s)([A-E])\s*[).\-–]\s*/g;
+
   const hits = [...linha.matchAll(marca)];
   if (hits.length === 0) return [];
 
   // Linha só vira alternativas se começar com o marcador ou tiver 2+
   // marcadores ("... opção E) correta" no meio do enunciado é prosa).
-  const comecaComMarcador = hits[0].index === 0;
+  const comecaComMarcador = hits[0].index === 0 || comParenteses;
   if (hits.length < 2 && !comecaComMarcador) return [];
 
   const saida: Array<{ letra: string; texto: string }> = [];
@@ -73,20 +81,73 @@ function lerAlternativas(linha: string): Array<{ letra: string; texto: string }>
   return saida;
 }
 
+/** Próxima linha com texto real (pula linhas em branco). */
+function proximaProsa(linhas: string[], inicio: number): string | null {
+  for (let i = inicio + 1; i < linhas.length; i++) {
+    const t = linhas[i].trim();
+    if (t) return t;
+  }
+  return null;
+}
+
+/**
+ * Olha à frente de uma linha numérica solta: se em até ~60 linhas houver
+ * marcadores de alternativa antes de outra numeração ou do gabarito,
+ * aquilo é um número de questão de verdade — não número de página.
+ */
+function temAlternativasNaFrente(linhas: string[], i: number): boolean {
+  let marcas = 0;
+  for (let j = i + 1; j < Math.min(linhas.length, i + 60); j++) {
+    const l = linhas[j];
+    if (/^\s*(?:QUEST[ÃA]O|Q)\s*\d/i.test(l)) break;
+    if (/^\s*\d{1,3}\s*[.)]?\s*$/.test(l)) break; // outra numeração solta
+    if (/^\s*(?:GABARITO|RESPOSTAS?\s+OFICIAL)\b/i.test(l)) break;
+    marcas += lerAlternativas(l).length;
+    if (marcas >= 2) return true;
+  }
+  return false;
+}
+
+/**
+ * Junta linhas quebradas do PDF. Palavra hifenizada por fim de linha
+ * ("confiabi-" + "lidade") volta a ser uma só palavra; compostos já
+ * hifenizados ("estado-de-" + "direito") mantêm o hífen.
+ */
+function juntarLinha(a: string, b: string): string {
+  const fim = a.trimEnd();
+  const inicio = b.trim();
+  if (/[a-zà-ú]-$/.test(fim)) {
+    const ultimaPalavra = fim.split(/\s+/).pop() ?? "";
+    const hifens = (ultimaPalavra.match(/-/g) ?? []).length;
+    if (hifens === 1) return fim.slice(0, -1) + inicio; // sílaba: "confiabi-lidade"
+  }
+  return `${fim} ${inicio}`;
+}
+
 /** Divide o texto em questões reconhecendo vários formatos de banca. */
 export function parseProva(texto: string): QuestaoLida[] {
   const linhas = texto.replace(/\r\n/g, "\n").split("\n");
   const questoes: QuestaoLida[] = [];
   let atual: QuestaoLida | null = null;
 
-  // Gabarito em bloco no final: "GABARITO: 1-A 2-C" / "1) A 2) B"
+  // Gabarito em bloco no final: "GABARITO: 1-A 2-C" / "1) A 2) B" /
+  // tabela com linhas em branco ("GABARITO\n1 C\n2 A").
   const mapaGabarito = new Map<string, string>();
   const blocoGabarito = texto.match(
-    /(?:^|\n)\s*GABARITO\s*:?([\s\S]{0,2000}?)(?=\n\s*\n|$)/i
+    /(?:^|\n)\s*GABARITO\s*:?([\s\S]{0,2000}?)(?=\n\s*(?:QUEST[ÃA]O\b)|$)/i
   );
   if (blocoGabarito) {
     const pares = blocoGabarito[1].matchAll(/(\d{1,3})\s*[-–.)]?\s*([A-E])\b/gi);
     for (const p of pares) mapaGabarito.set(p[1], p[2].toUpperCase());
+  }
+
+  // Linhas de chave fora do bloco: "QUESTÃO 36: C" / "36) C" / "36 C".
+  // Precisam ser reconhecidas ANTES de virarem "nova questão".
+  const RE_CHAVE =
+    /^\s*(?:QUEST[ÃA]O\s*)?(\d{1,3})(?:\s*[:\-–.)]\s*|\s+)([A-E])\s*$/i;
+  for (const l of linhas) {
+    const m = l.match(RE_CHAVE);
+    if (m) mapaGabarito.set(m[1], m[2].toUpperCase());
   }
 
   const iniciaQuestao = (l: string): string | null => {
@@ -96,11 +157,67 @@ export function parseProva(texto: string): QuestaoLida[] {
     return m ? m[1] : null;
   };
 
-  for (const linha of linhas) {
-    const num = iniciaQuestao(linha);
+  const ehProsa = (l: string) => {
+    const t = l.trim();
+    return t.length >= 10 && /\p{L}/u.test(t);
+  };
+
+  /** Letra da última alternativa aberta — linhas seguintes são continuação. */
+  let ultimaAlt: "A" | "B" | "C" | "D" | "E" | null = null;
+  /** Estamos dentro do bloco "GABARITO ..." no fim da prova. */
+  let ignorandoGabarito = false;
+
+  for (let i = 0; i < linhas.length; i++) {
+    const linha = linhas[i];
+
+    // Linha de chave ("QUESTÃO 36: C") — o mapa já foi montado acima.
+    if (RE_CHAVE.test(linha)) continue;
+
+    // Bloco de gabarito no final ("GABARITO\n36 C\n37 B") — ignorado até
+    // a próxima prova começar, para a chave não virar "enunciado".
+    // "Gabarito: C" (por questão) NÃO é cabeçalho de bloco.
+    if (ignorandoGabarito) {
+      if (/^\s*QUEST[ÃA]O\s*\d/i.test(linha)) {
+        ignorandoGabarito = false;
+        ultimaAlt = null;
+      } else {
+        continue;
+      }
+    }
+    const ehCabecalhoGabarito =
+      /^\s*(?:GABARITO|RESPOSTAS?\s+OFICIAL)\b/i.test(linha) &&
+      !/^\s*(?:gabarito|resposta)\s*[:\-–]?\s*[A-E]\b/i.test(linha);
+    if (ehCabecalhoGabarito) {
+      ignorandoGabarito = true;
+      ultimaAlt = null;
+      continue;
+    }
+
+    let num = iniciaQuestao(linha);
+
+    // Número SOZINHO na linha ("36") — banca costuma imprimir só o número
+    // antes do enunciado. Número de página também é só um número, então
+    // só abrimos questão se a numeração vier em sequência com a prova
+    // (ou, em trecho que começa no meio, se houver alternativas à frente).
+    if (!num && /^\s*\d{1,3}\s*[.)]?\s*$/.test(linha)) {
+      const candidato = linha.trim().replace(/[.)]$/, "");
+      const esperado = questoes.length
+        ? String(Number(questoes[questoes.length - 1].numero) + 1)
+        : null;
+      const proxima = proximaProsa(linhas, i);
+      const emSequencia =
+        esperado !== null &&
+        candidato === esperado &&
+        !!proxima &&
+        ehProsa(proxima);
+      const inicioDeTrecho =
+        esperado === null && temAlternativasNaFrente(linhas, i);
+      if (emSequencia || inicioDeTrecho) num = candidato;
+    }
     if (num) {
       atual = { numero: num, enunciado: "", alternativas: {}, gabarito: null };
       questoes.push(atual);
+      ultimaAlt = null;
       const resto = linha.replace(/^\s*(?:QUEST[ÃA]O|Q)?\s*\d{1,3}\s*[).\-–:]?\s*/i, "");
       if (resto.trim()) atual.enunciado = resto.trim();
       continue;
@@ -115,21 +232,28 @@ export function parseProva(texto: string): QuestaoLida[] {
       continue;
     }
 
-    // Alternativas "A) texto"
+    // Alternativas "A) texto" / "(A) texto"
     const alts = lerAlternativas(linha);
     if (alts.length > 0) {
       for (const a of alts) {
         const letra = a.letra.toUpperCase() as "A" | "B" | "C" | "D" | "E";
         if (!atual.alternativas[letra]) atual.alternativas[letra] = a.texto;
+        ultimaAlt = letra;
       }
       continue;
     }
 
-    // Texto corrido do enunciado
+    // Texto corrido: continuação de alternativa quebrada em várias linhas
+    // ("(C) ... padrão de\nreferência rastreável") ou do enunciado.
     if (linha.trim()) {
-      atual.enunciado = atual.enunciado
-        ? `${atual.enunciado} ${linha.trim()}`
-        : linha.trim();
+      const textoAlt = ultimaAlt ? atual.alternativas[ultimaAlt] : undefined;
+      if (ultimaAlt && textoAlt) {
+        atual.alternativas[ultimaAlt] = juntarLinha(textoAlt, linha.trim());
+      } else {
+        atual.enunciado = atual.enunciado
+          ? juntarLinha(atual.enunciado, linha.trim())
+          : linha.trim();
+      }
     }
   }
 
@@ -138,7 +262,8 @@ export function parseProva(texto: string): QuestaoLida[] {
     .map((q) => ({
       ...q,
       gabarito: q.gabarito ?? mapaGabarito.get(q.numero) ?? null,
-      enunciado: q.enunciado.trim(),
+      enunciado: corrigirHifen(q.enunciado.trim()),
+      alternativas: corrigirHifenAlternativas(q.alternativas),
     }))
     .filter(
       (q) =>
@@ -147,4 +272,32 @@ export function parseProva(texto: string): QuestaoLida[] {
         !!q.alternativas.B &&
         !!q.gabarito
     );
+}
+
+/**
+ * Corrige palavra hifenizada por quebra de linha que o extrator do PDF
+ * deixou com espaço ("confiabi- lidade" → "confiabilidade"). Compostos
+ * com mais de um hífen na palavra ("estado- de direito") mantêm o traço.
+ */
+function corrigirHifen(t: string): string {
+  return t.replace(
+    /([a-zà-ú]+(?:-[a-zà-ú]+)*)- ([a-zà-ú]+(?:-[a-zà-ú]+)*)/gi,
+    (trecho, antes: string, depois: string) => {
+      const hifensAntes = (antes.match(/-/g) ?? []).length;
+      const hifensDepois = (depois.match(/-/g) ?? []).length;
+      // Só une se este é o primeiro hífen da palavra e a palavra seguinte
+      // não é parte de outro composto ("estado- de-direito" fica intacto).
+      return hifensAntes === 0 && hifensDepois === 0 ? antes + depois : trecho;
+    }
+  );
+}
+
+function corrigirHifenAlternativas(
+  alts: Partial<Record<"A" | "B" | "C" | "D" | "E", string>>
+): Partial<Record<"A" | "B" | "C" | "D" | "E", string>> {
+  const saida: typeof alts = {};
+  for (const [letra, texto] of Object.entries(alts)) {
+    saida[letra as keyof typeof alts] = corrigirHifen(String(texto));
+  }
+  return saida;
 }

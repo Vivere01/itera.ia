@@ -34,6 +34,12 @@ export default function BancoPage() {
     fonte: "",
   });
 
+  // Geração no estilo das importadas
+  const [gerarAberto, setGerarAberto] = useState(false);
+  const [gerarMateria, setGerarMateria] = useState("");
+  const [gerarQtd, setGerarQtd] = useState(5);
+  const [gerando, setGerando] = useState(false);
+
   const [msg, setMsg] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
 
   async function carregar() {
@@ -141,6 +147,34 @@ export default function BancoPage() {
     setMsg({ tipo: "ok", texto: "Questão cadastrada!" });
     setForm({ ...form, enunciado: "", alt_a: "", alt_b: "", alt_c: "", alt_d: "", alt_e: "" });
     carregar();
+  }
+
+  /** Cria questões novas usando as já importadas como modelo de estilo. */
+  async function enviarGeracao(e: React.FormEvent) {
+    e.preventDefault();
+    setMsg(null);
+    setGerando(true);
+    try {
+      const res = await fetch("/api/questoes/gerar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ materia: gerarMateria, qtd: gerarQtd }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setMsg({ tipo: "erro", texto: json.erro ?? "Erro ao gerar questões." });
+        return;
+      }
+      setMsg({
+        tipo: "ok",
+        texto: `${json.inseridas} questões novas criadas no estilo de "${gerarMateria}"!`,
+      });
+      carregar();
+    } catch {
+      setMsg({ tipo: "erro", texto: "Erro ao gerar questões. Tente novamente." });
+    } finally {
+      setGerando(false);
+    }
   }
 
   return (
@@ -301,6 +335,73 @@ export default function BancoPage() {
               ))}
             </div>
             <button type="submit" className="btn-primary">Salvar questão</button>
+          </form>
+        )}
+      </div>
+
+      {/* Geração no estilo das importadas */}
+      <div className="card p-6">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
+            ✨ Gerar questões no estilo das importadas
+          </h2>
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => setGerarAberto((v) => !v)}
+          >
+            {gerarAberto ? "Fechar" : "Abrir"}
+          </button>
+        </div>
+        <p className="mt-2 text-xs leading-relaxed text-gray-500">
+          Usa as questões que você importou da prova como modelo e cria novas
+          no mesmo padrão de enunciado — para os simulados ficarem no estilo
+          da banca real.
+        </p>
+
+        {gerarAberto && (
+          <form onSubmit={enviarGeracao} className="mt-4 flex flex-wrap items-end gap-3 animate-fade-up">
+            <div>
+              <label className="label" htmlFor="gerar-materia">Matéria</label>
+              <select
+                id="gerar-materia"
+                className="input"
+                value={gerarMateria}
+                onChange={(e) => setGerarMateria(e.target.value)}
+                required
+              >
+                <option value="">— escolha —</option>
+                {porMateria.map(([nome, qtd]) => (
+                  <option key={nome} value={nome}>
+                    {nome} ({qtd})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="label" htmlFor="gerar-qtd">Quantidade</label>
+              <input
+                id="gerar-qtd"
+                type="number"
+                min={1}
+                max={20}
+                className="input w-24"
+                value={gerarQtd}
+                onChange={(e) => setGerarQtd(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
+              />
+            </div>
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={gerando || !gerarMateria || questoes.length === 0}
+            >
+              {gerando ? "⏳ Gerando..." : "Gerar questões"}
+            </button>
+            {questoes.length === 0 && (
+              <p className="w-full text-xs text-amber-700">
+                Importe uma prova antiga primeiro — ela vira o modelo das questões geradas.
+              </p>
+            )}
           </form>
         )}
       </div>

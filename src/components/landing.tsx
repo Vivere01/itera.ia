@@ -46,18 +46,16 @@ type Segmento = { texto: string; destaque?: boolean };
 
 const FRASES: Segmento[][] = [
   [
-    { texto: "Inteligência adaptativa para " },
-    { texto: "passar no concurso", destaque: true },
-    { texto: " que você escolheu." },
+    { texto: "Você estuda. Estuda. " },
+    { texto: "E reprova por pouco.", destaque: true },
   ],
   [
-    { texto: "Simulados no estilo " },
-    { texto: "da sua banca.", destaque: true },
+    { texto: "Não é falta de inteligência. " },
+    { texto: "É erro não diagnosticado.", destaque: true },
   ],
   [
-    { texto: "Descubra " },
-    { texto: "por que você erra.", destaque: true },
-    { texto: " E pare de errar." },
+    { texto: "Passe no concurso " },
+    { texto: "que você escolheu.", destaque: true },
   ],
 ];
 
@@ -114,7 +112,9 @@ export function TituloDigitando() {
   return (
     <>
       <span className="sr-only">
-        Inteligência adaptativa para passar no concurso que você escolheu.
+        Você estuda, estuda e reprova por pouco. Não é falta de
+        inteligência: é erro não diagnosticado. Passe no concurso que você
+        escolheu.
       </span>
       <span aria-hidden>
         {visiveis.map((seg, i) => (

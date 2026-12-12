@@ -79,9 +79,12 @@ export default async function Home() {
             <TituloDigitando />
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-gray-600 lg:text-lg">
-            Simulado no estilo da sua banca, correção automática e a causa de
-            cada erro diagnosticada — com o caminho de estudo para dominar o
-            conteúdo.
+            Simulado no estilo da sua banca, correção automática — e a{" "}
+            <strong className="text-gray-900">
+              autópsia de cada erro
+            </strong>{" "}
+            mostrando a causa e o caminho de estudo para você parar de
+            repetir o mesmo erro.
           </p>
 
           <div className="mt-9 flex flex-wrap items-center justify-center gap-4">
@@ -108,6 +111,40 @@ export default async function Home() {
             <VslSlot />
           </Reveal>
         </div>
+      </section>
+
+      {/* Dor — identificação em 5 segundos */}
+      <section className="px-6 pb-16 lg:pb-20">
+        <Reveal className="mx-auto max-w-3xl">
+          <div className="card border-violet-200 p-8 text-left">
+            <h2 className="text-xl font-bold leading-snug tracking-tight text-gray-900 lg:text-2xl">
+              Estudar mais não resolve se você não sabe{" "}
+              <span className="text-violet-600">por que erra.</span>
+            </h2>
+            <ul className="mt-5 space-y-3 text-sm leading-relaxed text-gray-700 lg:text-base">
+              <li className="flex gap-3">
+                <span className="mt-0.5 font-bold text-violet-600">✗</span>
+                Resolve listas enormes e continua caindo nas mesmas
+                pegadinhas.
+              </li>
+              <li className="flex gap-3">
+                <span className="mt-0.5 font-bold text-violet-600">✗</span>
+                Não sabe se o problema é conteúdo, leitura do enunciado ou
+                falta de tempo.
+              </li>
+              <li className="flex gap-3">
+                <span className="mt-0.5 font-bold text-violet-600">✗</span>
+                Descobre onde travou só no dia da prova — tarde demais.
+              </li>
+            </ul>
+            <p className="mt-6 border-t border-gray-100 pt-5 text-sm leading-relaxed text-gray-700 lg:text-base">
+              <strong className="text-gray-900">O ITERA.IA muda isso:</strong>{" "}
+              cada erro é diagnosticado na autópsia e vira um plano de estudo
+              sob medida — mini-conceito, macetes e exercícios em 3 níveis,
+              focados na sua causa.
+            </p>
+          </div>
+        </Reveal>
       </section>
 
       {/* Como funciona — 3 passos */}
@@ -169,6 +206,10 @@ export default async function Home() {
               <p className="mt-3 text-center text-xs text-gray-500">
                 Pix, cartão ou boleto · acesso liberado após a confirmação do
                 pagamento
+              </p>
+              <p className="mt-2 text-center text-sm font-medium text-violet-700">
+                Menos que uma pizza por mês para treinar com diagnóstico de
+                cada erro.
               </p>
             </div>
           </Reveal>

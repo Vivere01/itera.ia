@@ -56,20 +56,29 @@ export function classificarMateria(texto: string): string {
  */
 function lerAlternativas(linha: string): Array<{ letra: string; texto: string }> {
   // Estilo "(A) texto" — muito comum em prova digitalizada. Exige que a
-  // linha COMECE com o marcador: enunciado que cita "(A)" e "(B)" no meio
-  // da frase não deve virar alternativa.
+  // linha COMECE com o marcador, ou que o marcador venha depois de só
+  // dígitos ("81 (B) 2" = denominador de A + numerador de B, fração
+  // quebrada pelo extrator do PDF). Enunciado que cita "(A)" e "(B)" no
+  // meio da frase continua sendo prosa.
   const comParenteses = /^\s*\(\s*[A-E]\s*\)/.test(linha);
-  const marca = comParenteses
+  const comLetra = /^\s*[A-E]\s*[).\-–]/.test(linha); // "A) texto"
+  const usaParenteses = comParenteses || (!comLetra && /\(\s*[A-E]\s*\)/.test(linha));
+  const marca = usaParenteses
     ? /\(\s*([A-E])\s*\)\s*/g
     : /(?:^|\s)([A-E])\s*[).\-–]\s*/g;
 
   const hits = [...linha.matchAll(marca)];
   if (hits.length === 0) return [];
 
-  // Linha só vira alternativas se começar com o marcador ou tiver 2+
-  // marcadores ("... opção E) correta" no meio do enunciado é prosa).
-  const comecaComMarcador = hits[0].index === 0 || comParenteses;
-  if (hits.length < 2 && !comecaComMarcador) return [];
+  if (usaParenteses) {
+    // "(A)" no início vale sozinho; no meio da linha só depois de dígitos.
+    const prefixo = linha.slice(0, hits[0].index ?? 0);
+    if (!comParenteses && !/^[\d\s.,;/]*$/.test(prefixo)) return [];
+  } else if (hits.length < 2 && hits[0].index !== 0) {
+    // Estilo "A) texto": 1 marcador só vale se abrir a linha
+    // ("... opção E) correta" no meio do enunciado é prosa).
+    return [];
+  }
 
   const saida: Array<{ letra: string; texto: string }> = [];
   for (let i = 0; i < hits.length; i++) {
@@ -81,11 +90,41 @@ function lerAlternativas(linha: string): Array<{ letra: string; texto: string }>
   return saida;
 }
 
-/** Próxima linha com texto real (pula linhas em branco). */
+/** Cabeçalho/rodapé de página impresso ("3TRANSPETRO", "19TRANSPETRO"). */
+function ehCabecalho(l: string): boolean {
+  return (
+    /^\s*\d{1,3}[A-ZÁÉÍÓÚÃÕÇ]{4,}\s*$/u.test(l) ||
+    /^\s*(?:RASCUNHO|TRANSPETRO|CESGRANRIO)\s*$/i.test(l)
+  );
+}
+
+/**
+ * Linha de página: rodapé colado ("3TRANSPETRO"), palavra de rodapé
+ * ("RASCUNHO") ou cabeçalho de prova ("19 PROFISSIONAL TRANSPETRO").
+ * Número isolado NÃO entra aqui: número de questão é número solto.
+ */
+function ehLinhaDePagina(t: string): boolean {
+  return (
+    ehCabecalho(t) ||
+    /^\s*PROFISSIONAL\s+TRANSPETRO\b/i.test(t) ||
+    /^\s*\d{1,3}\s+PROFISSIONAL\s+TRANSPETRO\b/i.test(t)
+  );
+}
+
+/** Linha de instrução do candidato ("01 - O candidato..."). */
+function ehInstrucao(l: string): boolean {
+  return /^\s*\d{1,2}\s*[-–.]\s+\S/.test(l);
+}
+
+/** Próxima linha com texto real (pula linhas em branco e cabeçalhos). */
 function proximaProsa(linhas: string[], inicio: number): string | null {
   for (let i = inicio + 1; i < linhas.length; i++) {
     const t = linhas[i].trim();
-    if (t) return t;
+    if (!t) continue;
+    // Número solto: pula e continua procurando (número de página).
+    if (/^\s*\d{1,3}\s*[.)]?\s*$/.test(t)) continue;
+    if (ehLinhaDePagina(t) || ehInstrucao(t)) continue;
+    return t;
   }
   return null;
 }
@@ -151,24 +190,44 @@ export function parseProva(texto: string): QuestaoLida[] {
   }
 
   const iniciaQuestao = (l: string): string | null => {
+    // Instrução de banca ("01 - O candidato recebeu...") NUNCA é questão.
+    if (ehInstrucao(l)) return null;
     const m =
       l.match(/^\s*(?:QUEST[ÃA]O|Q)\s*(\d{1,3})\s*[).\-–:]?/i) ||
       l.match(/^\s*(\d{1,3})\s*[).\-–]\s+\S/);
     return m ? m[1] : null;
   };
 
+  /**
+   * Linha "limpa" demais para ser enunciado — número de página isolado
+   * ("51"), rodapé colado ("3TRANSPETRO") ou palavra de rodapé
+   * ("RASCUNHO"). Se uma linha de página vira "prosa", o número da
+   * PRÓXIMA questão é rejeitado por "não é prosa" e some.
+   */
+  const ehLinhaDePaginaLocal = (t: string) =>
+    ehLinhaDePagina(t) ||
+    ehInstrucao(t) ||
+    /^\s*[A-E]\s*[).\-–]\s*\S/.test(t); // "(A) 12 (B) 18 ..." colado
+
   const ehProsa = (l: string) => {
     const t = l.trim();
-    return t.length >= 10 && /\p{L}/u.test(t);
+    return t.length >= 10 && /\p{L}/u.test(t) && !ehLinhaDePaginaLocal(t);
   };
 
   /** Letra da última alternativa aberta — linhas seguintes são continuação. */
   let ultimaAlt: "A" | "B" | "C" | "D" | "E" | null = null;
+  /** A questão atual tem fração quebrada pelo extrator ("81 (B) 2"). */
+  let quebrouFracao = false;
   /** Estamos dentro do bloco "GABARITO ..." no fim da prova. */
   let ignorandoGabarito = false;
 
   for (let i = 0; i < linhas.length; i++) {
     const linha = linhas[i];
+
+    // Cabeçalho/rodapé de página ("5TRANSPETRO", "RASCUNHO",
+    // "PROFISSIONAL TRANSPETRO...") — nunca é conteúdo da questão e,
+    // como prosa, colava no fim da última alternativa da página.
+    if (ehLinhaDePagina(linha)) continue;
 
     // Linha de chave ("QUESTÃO 36: C") — o mapa já foi montado acima.
     if (RE_CHAVE.test(linha)) continue;
@@ -195,12 +254,30 @@ export function parseProva(texto: string): QuestaoLida[] {
 
     let num = iniciaQuestao(linha);
 
+    // Linha numérica na página de índice ("1\n2\n3\n4\n5\n6\n" antes do
+    // primeiro enunciado): sem enunciado à frente, é índice/rodapé —
+    // abrir questão aqui quebra a sequência de todas as seguintes.
+    if (!num && /^\s*\d{1,3}\s*[.)]?\s*$/.test(linha)) {
+      const proxima = proximaProsa(linhas, i);
+      if (proxima && /^\s*(?:CONHECIMENTOS|L[ÍI]NGUA|MATEM[ÁA]TICA)\b/i.test(proxima)) {
+        continue;
+      }
+    }
+
     // Número SOZINHO na linha ("36") — banca costuma imprimir só o número
     // antes do enunciado. Número de página também é só um número, então
     // só abrimos questão se a numeração vier em sequência com a prova
     // (ou, em trecho que começa no meio, se houver alternativas à frente).
     if (!num && /^\s*\d{1,3}\s*[.)]?\s*$/.test(linha)) {
       const candidato = linha.trim().replace(/[.)]$/, "");
+
+      // Corrida de números soltos (eixo de gráfico, tabela): a linha
+      // seguinte também é só número — o primeiro deles satisfaz a
+      // sequência por acaso e abriria uma questão fantasma com o lixo
+      // ("18\n16\n14..." do gráfico viraria "questão 18").
+      const proximaNua = linhas.slice(i + 1).find((l) => l.trim() !== "");
+      const corrida = !!proximaNua && /^\s*\d{1,3}\s*[.)]?\s*$/.test(proximaNua);
+
       const esperado = questoes.length
         ? String(Number(questoes[questoes.length - 1].numero) + 1)
         : null;
@@ -212,12 +289,29 @@ export function parseProva(texto: string): QuestaoLida[] {
         ehProsa(proxima);
       const inicioDeTrecho =
         esperado === null && temAlternativasNaFrente(linhas, i);
-      if (emSequencia || inicioDeTrecho) num = candidato;
+
+      if (!corrida && (emSequencia || inicioDeTrecho)) {
+        num = candidato;
+      } else if (
+        atual &&
+        quebrouFracao &&
+        ultimaAlt &&
+        /^\d+$/.test(atual.alternativas[ultimaAlt] ?? "")
+      ) {
+        // Linha sozinha depois de fração entrelaçada ("...(E) 4" +
+        // "9") — é o denominador da alternativa que acabou de abrir.
+        atual.alternativas[ultimaAlt] = `${atual.alternativas[ultimaAlt]}/${candidato}`;
+        continue;
+      } else if (corrida) {
+        // Lixo de eixo/tabela: some sem virar prosa também.
+        continue;
+      }
     }
     if (num) {
       atual = { numero: num, enunciado: "", alternativas: {}, gabarito: null };
       questoes.push(atual);
       ultimaAlt = null;
+      quebrouFracao = false;
       const resto = linha.replace(/^\s*(?:QUEST[ÃA]O|Q)?\s*\d{1,3}\s*[).\-–:]?\s*/i, "");
       if (resto.trim()) atual.enunciado = resto.trim();
       continue;
@@ -230,6 +324,14 @@ export function parseProva(texto: string): QuestaoLida[] {
     if (g) {
       atual.gabarito = g[1].toUpperCase();
       continue;
+    }
+
+    // Fração quebrada pelo extrator: "81 (B) 2" — o "81" é o denominador
+    // da alternativa anterior (A = 2/81) e "(B) 2" abre a próxima.
+    const frac = linha.match(/^(\d+)\s*\(\s*([A-E])\s*\)/);
+    if (frac && ultimaAlt && /^\d+$/.test(atual.alternativas[ultimaAlt] ?? "")) {
+      atual.alternativas[ultimaAlt] = `${atual.alternativas[ultimaAlt]}/${frac[1]}`;
+      quebrouFracao = true;
     }
 
     // Alternativas "A) texto" / "(A) texto"
@@ -257,8 +359,15 @@ export function parseProva(texto: string): QuestaoLida[] {
     }
   }
 
-  // Aplica gabarito em bloco + valida
-  return questoes
+  // Aplica gabarito em bloco + valida.
+  //
+  // Prova REAL de banca (ex.: TRANS PETRO 2026) pode vir SEM gabarito —
+  // a chave é publicada pela banca depois da prova. Nesse caso mantemos
+  // as questões (upload grava placeholder "A"); descartar tudo aqui
+  // faria a importação retornar "Nenhuma questão reconhecida".
+  // Se PELO MENOS UMA questão tem gabarito, o arquivo tem chave e as
+  // demais sem chave são itens de instrução ("11 - As questões...").
+  const filtradas = questoes
     .map((q) => ({
       ...q,
       gabarito: q.gabarito ?? mapaGabarito.get(q.numero) ?? null,
@@ -269,9 +378,21 @@ export function parseProva(texto: string): QuestaoLida[] {
       (q) =>
         q.enunciado.length >= 10 &&
         !!q.alternativas.A &&
-        !!q.alternativas.B &&
-        !!q.gabarito
+        !!q.alternativas.B
     );
+
+  // Arquivo TEM chave (a banca publicou o gabarito): as sem chave são
+  // itens de instrução ("11 - As questões...") — devolve só as com chave.
+  if (filtradas.length > 0) {
+    const comChave = filtradas.filter((q) => !!q.gabarito);
+    if (comChave.length > 0) return comChave;
+  }
+
+  // Sem chave no arquivo: mantém as que passaram no filtro (acima) e
+  // descarta itens de instrução que passaram como "questões"
+  // ("01 - ...", "02 - ...") sem gabarito.
+  const limpas = filtradas.filter((q) => !ehInstrucao(q.enunciado));
+  return limpas.length > 0 ? limpas : filtradas;
 }
 
 /**

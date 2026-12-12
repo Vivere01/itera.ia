@@ -128,3 +128,15 @@ CREATE TABLE IF NOT EXISTS autopsias_erro (
   PRIMARY KEY (tentativa_id, questao_id)
 );
 CREATE INDEX IF NOT EXISTS idx_autopsias_tentativa ON autopsias_erro(tentativa_id);
+
+-- Resolução comentada + direção de estudo geradas por IA (cache por
+-- questão/tentativa; categoria = causa da autópsia usada na geração).
+CREATE TABLE IF NOT EXISTS resolucoes (
+  tentativa_id  uuid NOT NULL REFERENCES tentativas(id) ON DELETE CASCADE,
+  questao_id    uuid NOT NULL REFERENCES questoes(id) ON DELETE CASCADE,
+  categoria     text CHECK (categoria IN ('atencao', 'conhecimento', 'interpretacao', 'tempo')),
+  conteudo      jsonb NOT NULL,
+  atualizado_em timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tentativa_id, questao_id)
+);
+CREATE INDEX IF NOT EXISTS idx_resolucoes_tentativa ON resolucoes(tentativa_id);

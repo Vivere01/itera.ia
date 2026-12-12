@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { exigirSessao } from "@/lib/auth";
 import { query, queryOne } from "@/lib/db";
+import type { ResolucaoConteudo } from "@/lib/resolucao";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -82,6 +83,16 @@ export async function GET(_req: NextRequest, { params }: Params) {
     FROM autopsias_erro
     WHERE tentativa_id = ${id}`;
 
+  // Resoluções comentadas já geradas (cache) nesta tentativa.
+  const resolucoes = await query<{
+    questao_id: string;
+    categoria: string | null;
+    conteudo: ResolucaoConteudo;
+  }>`
+    SELECT questao_id, categoria, conteudo
+    FROM resolucoes
+    WHERE tentativa_id = ${id}`;
+
   return NextResponse.json({
     tentativa: {
       id: tentativa.id,
@@ -125,6 +136,11 @@ export async function GET(_req: NextRequest, { params }: Params) {
       categoria: a.categoria,
       sugestaoIa: a.sugestao_ia,
       justificativa: a.justificativa,
+    })),
+    resolucoes: resolucoes.map((r) => ({
+      questaoId: r.questao_id,
+      categoria: r.categoria,
+      conteudo: r.conteudo,
     })),
   });
 }

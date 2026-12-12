@@ -8,6 +8,7 @@ import {
   CATEGORIAS_AUTOPSIA,
   type CategoriaAutopsia,
 } from "@/lib/autopsia";
+import type { ResolucaoSalva } from "@/lib/resolucao";
 
 type Alternativa = { letra: string; texto: string };
 type QuestaoProva = {
@@ -52,6 +53,7 @@ type Resultado = {
     tempoSegundos: number | null;
   }>;
   autopsias: AutopsiaSalva[];
+  resolucoes: ResolucaoSalva[];
 };
 
 type AutopsiaSalva = {
@@ -416,6 +418,14 @@ function ResultadoView({ r }: { r: Resultado }) {
     []
   );
 
+  // Resoluções comentadas adaptativas já geradas (cache) por questão
+  const [resolucoes, setResolucoes] = useState<
+    Record<string, ResolucaoSalva>
+  >(() => Object.fromEntries((r.resolucoes ?? []).map((x) => [x.questaoId, x])));
+  const aoGerarResolucao = useCallback((salva: ResolucaoSalva) => {
+    setResolucoes((prev) => ({ ...prev, [salva.questaoId]: salva }));
+  }, []);
+
   return (
     <div className="space-y-6 animate-fade-up">
       {/* Cabeçalho do resultado */}
@@ -561,6 +571,13 @@ function ResultadoView({ r }: { r: Resultado }) {
                 </p>
               ))}
             </div>
+            <ResolucaoEstudo
+              tentativaId={tentativa.id}
+              questao={q}
+              resolucao={resolucoes[q.questaoId] ?? null}
+              causaAtual={autopsias[q.questaoId]?.categoria ?? null}
+              onGerar={aoGerarResolucao}
+            />
             {!q.correta && (
               <AutopsiaErro
                 tentativaId={tentativa.id}
@@ -760,6 +777,237 @@ function AutopsiaErro({
       {salvando && (
         <p className="mt-1 text-[11px] text-gray-500">Salvando…</p>
       )}
+      {erroMsg && <p className="mt-2 text-xs text-red-600">{erroMsg}</p>}
+    </div>
+  );
+}
+
+/**
+ * Resolução comentada adaptativa de UMA questão: explicação passo a
+ * passo, mini-conceito, macetes, direção de estudo e exercícios de
+ * fixação progressivos — focados na causa classificada na Autópsia
+ * do Erro. Gerada sob demanda e cacheada no servidor.
+ */
+function ResolucaoEstudo({
+  tentativaId,
+  questao,
+  resolucao,
+  causaAtual,
+  onGerar,
+}: {
+  tentativaId: string;
+  questao: Resultado["questoes"][number];
+  resolucao: ResolucaoSalva | null;
+  causaAtual: CategoriaAutopsia | null;
+  onGerar: (salva: ResolucaoSalva) => void;
+}) {
+  const [gerando, setGerando] = useState(false);
+  const [erroMsg, setErroMsg] = useState("");
+
+  const gerar = async (regenerar: boolean) => {
+    setGerando(true);
+    setErroMsg("");
+    try {
+      const res = await fetch("/api/ia/resolucao", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tentativaId,
+          questaoId: questao.questaoId,
+          regenerar,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.conteudo) {
+        throw new Error(
+          json?.erro ?? "Não consegui gerar a resolução agora. Tente de novo."
+        );
+      }
+      onGerar({
+        questaoId: questao.questaoId,
+        categoria: json.categoria ?? null,
+        conteudo: json.conteudo,
+      });
+    } catch (e) {
+      setErroMsg(
+        e instanceof Error
+          ? e.message
+          : "Não consegui gerar a resolução agora. Tente de novo."
+      );
+    } finally {
+      setGerando(false);
+    }
+  };
+
+  const sub = "text-xs font-semibold uppercase tracking-wide text-gray-500";
+
+  if (!resolucao?.conteudo?.resumo) {
+    return (
+      <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3">
+        <p className="min-w-52 flex-1 text-sm text-gray-700">
+          <strong className="text-gray-900">
+            Resolução comentada + direção de estudo:
+          </strong>{" "}
+          explicação passo a passo, mini-conceito, macetes e 3 exercícios de
+          fixação subindo de nível
+          {causaAtual
+            ? ` — focados em “${AUTOPSIA_INFO[causaAtual].rotulo}”.`
+            : !questao.correta
+              ? " — classifique a causa na autópsia abaixo para focar ainda mais."
+              : "."}
+        </p>
+        <button
+          className="btn-primary px-3 py-1.5 text-xs"
+          onClick={() => gerar(false)}
+          disabled={gerando}
+        >
+          {gerando ? "Gerando… (pode levar até 1 min)" : "Gerar resolução"}
+        </button>
+        {erroMsg && <p className="w-full text-xs text-red-600">{erroMsg}</p>}
+      </div>
+    );
+  }
+
+  const c = resolucao.conteudo;
+  const focadaNoutraCausa =
+    causaAtual !== null && resolucao.categoria !== causaAtual;
+
+  return (
+    <div className="mt-4 rounded-lg border border-gray-200 bg-white p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-violet-700">
+          Resolução comentada
+        </h3>
+        <button
+          className="btn-ghost px-2 py-1 text-[11px]"
+          onClick={() => gerar(true)}
+          disabled={gerando}
+        >
+          {gerando ? "Gerando…" : "Gerar de novo"}
+        </button>
+      </div>
+
+      {focadaNoutraCausa && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md bg-violet-50 px-3 py-2 text-xs text-gray-700">
+          <span>
+            A causa classificada é{" "}
+            <strong>{AUTOPSIA_INFO[causaAtual].rotulo}</strong> — gere a
+            versão focada nela:
+          </span>
+          <button
+            className="btn-primary px-2 py-1 text-[11px]"
+            onClick={() => gerar(true)}
+            disabled={gerando}
+          >
+            {gerando ? "Gerando…" : "Gerar versão focada"}
+          </button>
+        </div>
+      )}
+      {resolucao.categoria && (
+        <p className="mt-1 text-[11px] text-gray-500">
+          Gerada a partir de: {AUTOPSIA_INFO[resolucao.categoria].rotulo}
+        </p>
+      )}
+
+      <p className="mt-2 text-sm font-medium text-gray-900">{c.resumo}</p>
+
+      {c.explicacao?.length > 0 && (
+        <div className="mt-3">
+          <h4 className={sub}>Resolução passo a passo</h4>
+          <ol className="ml-5 mt-1 list-decimal space-y-1 text-sm text-gray-700">
+            {c.explicacao.map((passo, i) => (
+              <li key={i}>{passo}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      {c.porQueErrou && (
+        <div className="mt-3">
+          <h4 className={sub}>
+            {questao.correta
+              ? "O que separa a correta das pegadinhas"
+              : "Onde a sua resposta desviou"}
+          </h4>
+          <p className="mt-1 text-sm text-gray-700">{c.porQueErrou}</p>
+        </div>
+      )}
+
+      {c.conceito && (
+        <div className="mt-3">
+          <h4 className={sub}>Conceito: {c.conceitoTitulo}</h4>
+          <p className="mt-1 whitespace-pre-line text-sm text-gray-700">
+            {c.conceito}
+          </p>
+          {c.conceitoPontos?.length > 0 && (
+            <ul className="ml-5 mt-1 list-disc space-y-1 text-sm text-gray-700">
+              {c.conceitoPontos.map((p, i) => (
+                <li key={i}>{p}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {c.macetes?.length > 0 && (
+        <div className="mt-3">
+          <h4 className={sub}>Macetes</h4>
+          <ul className="ml-5 mt-1 list-disc space-y-1 text-sm text-gray-700">
+            {c.macetes.map((m, i) => (
+              <li key={i}>{m}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {c.direcaoEstudo?.length > 0 && (
+        <div className="mt-3">
+          <h4 className={sub}>Direção de estudo</h4>
+          <ol className="ml-5 mt-1 list-decimal space-y-1 text-sm text-gray-700">
+            {c.direcaoEstudo.map((passo, i) => (
+              <li key={i}>{passo}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      {c.exercicios?.length > 0 && (
+        <div className="mt-4">
+          <h4 className={sub}>Fixação — subindo de nível</h4>
+          <div className="mt-2 space-y-2">
+            {c.exercicios.map((ex) => (
+              <div
+                key={ex.nivel}
+                className="rounded-lg border border-gray-200 bg-gray-50 p-3"
+              >
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-violet-700">
+                  {ex.rotulo}
+                </p>
+                <p className="mt-1 whitespace-pre-line text-sm text-gray-900">
+                  {ex.enunciado}
+                </p>
+                <ul className="mt-2 space-y-1 text-xs text-gray-700">
+                  {ex.alternativas.map((alt) => (
+                    <li key={alt.letra}>
+                      <strong>{alt.letra})</strong> {alt.texto}
+                    </li>
+                  ))}
+                </ul>
+                <details className="mt-2">
+                  <summary className="cursor-pointer text-xs font-medium text-violet-700">
+                    Ver resposta
+                  </summary>
+                  <p className="mt-1 text-xs text-gray-700">
+                    <strong>Correta: {ex.correta}</strong>
+                    {ex.explicacao ? ` — ${ex.explicacao}` : ""}
+                  </p>
+                </details>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {erroMsg && <p className="mt-2 text-xs text-red-600">{erroMsg}</p>}
     </div>
   );

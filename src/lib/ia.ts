@@ -43,7 +43,7 @@ type Json = Record<string, unknown>;
  */
 export async function gerarJson<T>(
   prompt: string,
-  opts: { system?: string; timeoutMs?: number } = {}
+  opts: { system?: string; timeoutMs?: number; maxOutputTokens?: number } = {}
 ): Promise<{ ok: true; data: T } | { ok: false; motivo: string }> {
   const key = getIaKey();
   if (!key) return { ok: false, motivo: "sem_chave" };
@@ -68,7 +68,7 @@ async function chamarModelo<T>(
   key: string,
   modelo: string,
   prompt: string,
-  opts: { system?: string; timeoutMs?: number }
+  opts: { system?: string; timeoutMs?: number; maxOutputTokens?: number }
 ): Promise<{ ok: true; data: T } | { ok: false; motivo: string }> {
   const body: Json = {
     contents: [
@@ -80,7 +80,7 @@ async function chamarModelo<T>(
     generationConfig: {
       responseMimeType: "application/json",
       temperature: 0.2,
-      maxOutputTokens: 4096,
+      maxOutputTokens: opts.maxOutputTokens ?? 4096,
     },
   };
   if (opts.system) {

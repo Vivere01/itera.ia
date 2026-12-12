@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { criarSessao, hashSenha } from "@/lib/auth";
 import { queryOne } from "@/lib/db";
+import { emailConfigurado, enviarEmailConfirmacao } from "@/lib/email";
 
 /** POST /api/auth/register — exige apenas email + senha. */
 export async function POST(req: NextRequest) {
@@ -43,6 +44,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ erro: "Erro ao criar conta." }, { status: 500 });
   }
 
+  // Com o e-mail transacional configurado, a conta só nasce após a
+  // confirmação do link enviado (sem sessão ainda). Sem a chave, o
+  // cadastro segue direto para a sessão/checkout, como antes.
+  if (emailConfigurado()) {
+    const origem = new URL(req.url).origin;
+    await enviarEmailConfirmacao(origem, { userId: novo.id, email });
+    return NextResponse.json({ ok: true, requerConfirmacao: true });
+  }
+
   await criarSessao({ userId: novo.id, email });
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, requerConfirmacao: false });
 }

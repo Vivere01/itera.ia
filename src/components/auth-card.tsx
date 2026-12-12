@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import Image from "next/image";
 
 /**
@@ -20,11 +21,44 @@ export function AuthCard({ abaInicial = "entrar" }: { abaInicial?: "entrar" | "c
   const [verSenha, setVerSenha] = useState(false);
   const [erro, setErro] = useState("");
   const [carregando, setCarregando] = useState(false);
-  const [esqueci, setEsqueci] = useState(false);
+  const [naoConfirmado, setNaoConfirmado] = useState(false);
+  const [confirmacaoEnviada, setConfirmacaoEnviada] = useState(false);
+  const [reenviando, setReenviando] = useState(false);
+  const [aviso, setAviso] = useState("");
+
+  async function reenviar() {
+    if (!email) {
+      setErro("Digite seu e-mail acima primeiro.");
+      return;
+    }
+    setReenviando(true);
+    setAviso("");
+    setErro("");
+    try {
+      const r = await fetch("/api/auth/reenviar-confirmacao", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      if (r.ok) {
+        setAviso(
+          `Se este e-mail ainda não foi confirmado, enviamos um novo link para ${email}.`
+        );
+      } else {
+        setErro("Não consegui reenviar agora. Tente de novo.");
+      }
+    } catch {
+      setErro("Falha de conexão. Tente de novo.");
+    } finally {
+      setReenviando(false);
+    }
+  }
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
     setErro("");
+    setNaoConfirmado(false);
+    setAviso("");
 
     if (aba === "criar" && senha !== confirmar) {
       setErro("As senhas não conferem.");
@@ -42,6 +76,15 @@ export function AuthCard({ abaInicial = "entrar" }: { abaInicial?: "entrar" | "c
       const json = await res.json();
       if (!res.ok) {
         setErro(json.erro ?? "Falha. Tente novamente.");
+        if (json.naoConfirmado) setNaoConfirmado(true);
+        setCarregando(false);
+        return;
+      }
+
+      // Cadastro com confirmação de e-mail: não abre sessão nem checkout
+      // até o link do e-mail ser confirmado.
+      if (aba === "criar" && json.requerConfirmacao) {
+        setConfirmacaoEnviada(true);
         setCarregando(false);
         return;
       }
@@ -107,6 +150,9 @@ export function AuthCard({ abaInicial = "entrar" }: { abaInicial?: "entrar" | "c
                 onClick={() => {
                   setAba(a);
                   setErro("");
+                  setNaoConfirmado(false);
+                  setConfirmacaoEnviada(false);
+                  setAviso("");
                 }}
                 className={`rounded-lg px-3 py-2 text-sm font-medium transition ${
                   aba === a
@@ -119,6 +165,51 @@ export function AuthCard({ abaInicial = "entrar" }: { abaInicial?: "entrar" | "c
             ))}
           </div>
 
+          {confirmacaoEnviada ? (
+            <div className="mt-6 space-y-4 text-center">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-violet-100 text-xl font-bold text-violet-700">
+                ✓
+              </div>
+              <h2 className="text-lg font-semibold text-[#1e2530]">
+                Quase lá — confirme seu e-mail
+              </h2>
+              <p className="text-sm leading-relaxed text-gray-600">
+                Enviamos um link de confirmação para{" "}
+                <strong className="text-gray-900">{email}</strong>. Abra sua
+                caixa de entrada (vale olhar o spam também) e toque em{" "}
+                <strong className="text-gray-900">
+                  “Confirmar meu e-mail”
+                </strong>{" "}
+                para ativar a conta e assinar.
+              </p>
+              {aviso && (
+                <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+                  {aviso}
+                </p>
+              )}
+              <button
+                type="button"
+                className="btn-ghost w-full"
+                onClick={reenviar}
+                disabled={reenviando}
+              >
+                {reenviando
+                  ? "Reenviando…"
+                  : "Reenviar e-mail de confirmação"}
+              </button>
+              <button
+                type="button"
+                className="text-sm text-gray-500 underline underline-offset-2 hover:text-gray-700"
+                onClick={() => {
+                  setConfirmacaoEnviada(false);
+                  setAba("entrar");
+                  setAviso("");
+                }}
+              >
+                Já confirmei — ir para o login
+              </button>
+            </div>
+          ) : (
           <form onSubmit={enviar} className="mt-6 space-y-4">
             {/* E-mail */}
             <div>
@@ -143,13 +234,12 @@ export function AuthCard({ abaInicial = "entrar" }: { abaInicial?: "entrar" | "c
                 <label htmlFor="senha" className="text-sm font-medium text-gray-700">
                   Senha
                 </label>
-                <button
-                  type="button"
-                  onClick={() => setEsqueci((v) => !v)}
+                <Link
+                  href="/recuperar-senha"
                   className="text-xs text-gray-400 underline underline-offset-2 hover:text-gray-600"
                 >
                   Esqueci minha senha
-                </button>
+                </Link>
               </div>
               <div className="relative">
                 <input
@@ -183,12 +273,6 @@ export function AuthCard({ abaInicial = "entrar" }: { abaInicial?: "entrar" | "c
                   )}
                 </button>
               </div>
-              {esqueci && (
-                <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
-                  Recuperação por e-mail em breve. Por enquanto, crie uma nova
-                  conta com o mesmo e-mail.
-                </p>
-              )}
             </div>
 
             {/* Confirmar (só no cadastro) */}
@@ -216,6 +300,25 @@ export function AuthCard({ abaInicial = "entrar" }: { abaInicial?: "entrar" | "c
               </p>
             )}
 
+            {naoConfirmado && (
+              <button
+                type="button"
+                onClick={reenviar}
+                disabled={reenviando}
+                className="w-full rounded-lg border border-violet-300 bg-violet-50 px-3 py-2 text-sm font-medium text-violet-700 transition hover:bg-violet-100 disabled:opacity-60"
+              >
+                {reenviando
+                  ? "Reenviando…"
+                  : "Reenviar e-mail de confirmação"}
+              </button>
+            )}
+
+            {aviso && (
+              <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+                {aviso}
+              </p>
+            )}
+
             <button
               type="submit"
               disabled={carregando}
@@ -230,6 +333,7 @@ export function AuthCard({ abaInicial = "entrar" }: { abaInicial?: "entrar" | "c
                   : "Criar conta e assinar"}
             </button>
           </form>
+          )}
         </div>
 
         {/* Rodapé com termos */}

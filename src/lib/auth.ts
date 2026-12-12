@@ -66,6 +66,7 @@ export type Usuario = {
   email: string;
   senha_hash: string;
   nome: string | null;
+  email_confirmado_em: string | null;
   created_at: string;
 };
 

@@ -140,3 +140,20 @@ CREATE TABLE IF NOT EXISTS resolucoes (
   PRIMARY KEY (tentativa_id, questao_id)
 );
 CREATE INDEX IF NOT EXISTS idx_resolucoes_tentativa ON resolucoes(tentativa_id);
+
+-- Confirmação de e-mail: NULL = ainda não confirmou. (Contas existentes
+-- na migração inicial foram marcadas como confirmadas uma única vez.)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_confirmado_em timestamptz;
+
+-- Tokens de e-mail (confirmação/recuperação) — guardamos só o hash.
+CREATE TABLE IF NOT EXISTS email_tokens (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  tipo        text NOT NULL CHECK (tipo IN ('confirmacao', 'recuperacao')),
+  token_hash  text NOT NULL,
+  expira_em   timestamptz NOT NULL,
+  usado_em    timestamptz,
+  criado_em   timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_email_tokens_hash ON email_tokens(token_hash, tipo);
+CREATE INDEX IF NOT EXISTS idx_email_tokens_user ON email_tokens(user_id, tipo, criado_em DESC);

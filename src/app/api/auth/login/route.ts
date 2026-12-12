@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buscarUsuarioPorEmail, conferirSenha, criarSessao } from "@/lib/auth";
+import { emailConfigurado } from "@/lib/email";
 
 /** POST /api/auth/login */
 export async function POST(req: NextRequest) {
@@ -18,6 +19,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { erro: "E-mail ou senha incorretos." },
       { status: 401 }
+    );
+  }
+
+  // Senha certa mas e-mail ainda não confirmado (só vale com o
+  // serviço de e-mail configurado; contas antigas já são confirmadas).
+  if (!usuario.email_confirmado_em && emailConfigurado()) {
+    return NextResponse.json(
+      {
+        erro:
+          "Confirme seu e-mail para entrar — enviamos um link para sua caixa de entrada.",
+        naoConfirmado: true,
+      },
+      { status: 403 }
     );
   }
 

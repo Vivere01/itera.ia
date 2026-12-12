@@ -35,6 +35,18 @@ export type QuestaoGerada = {
 export const MAX_GERACAO = 20;
 const MAX_EXEMPLOS = 6;
 
+/**
+ * Nome base do estilo: de uma questão importada tira o sufixo "— Q12";
+ * de uma já gerada, reaproveita o modelo original ("no estilo de X").
+ */
+function baseDeEstilo(fonte: string | null): string {
+  const f = (fonte ?? "").trim();
+  if (!f) return "";
+  const jaGerada = f.match(/no estilo d[eo]\s+(.+)$/i);
+  if (jaGerada) return jaGerada[1].trim();
+  return f.replace(/\s*—\s*Q\d+\s*$/i, "").trim();
+}
+
 export function geracaoDisponivel(): boolean {
   return iaDisponivel();
 }
@@ -166,7 +178,8 @@ export async function gerarEInserirQuestoes(opts: {
   }
 
   // Fonte rastreia o estilo: "IA — no estilo de TRANS PETRO 2026".
-  const base = (exemplos[0]?.fonte ?? "").split("—")[0].trim();
+  // Se o exemplar já era gerado, reaproveita a fonte original dele.
+  const base = baseDeEstilo(exemplos[0]?.fonte ?? null);
   const fonte = base ? `IA — no estilo de ${base}` : "IA — no estilo do seu banco";
 
   let inseridas = 0;

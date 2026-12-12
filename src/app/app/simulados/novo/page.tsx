@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 type Questao = { id: string; materia: string };
 type Concurso = { id: string; nome: string; tempo_prova_min: number | null };
@@ -235,7 +236,7 @@ export default function NovoSimuladoPage() {
           <button type="submit" className="btn-primary" disabled={gerando}>
             {gerando ? "Gerando..." : `Gerar simulado (${totalPedido} questões)`}
           </button>
-          <a href="/app/simulados" className="btn-ghost">Cancelar</a>
+          <Link href="/app/simulados" className="btn-ghost">Cancelar</Link>
         </div>
       </form>
     </div>

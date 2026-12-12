@@ -48,7 +48,10 @@ export default function BancoPage() {
   }
 
   useEffect(() => {
-    carregar();
+    fetch("/api/questoes")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((qs: Questao[]) => setQuestoes(qs))
+      .catch(() => {});
   }, []);
 
   const materias = useMemo(() => {

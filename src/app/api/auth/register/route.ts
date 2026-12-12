@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { criarSessao, hashSenha } from "@/lib/auth";
-import { query, queryOne } from "@/lib/db";
+import { queryOne } from "@/lib/db";
 
 /** POST /api/auth/register — exige apenas email + senha. */
 export async function POST(req: NextRequest) {

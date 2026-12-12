@@ -1,8 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 
 export default function PerfilPage() {
+  return (
+    <Suspense fallback={null}>
+      <PerfilInner />
+    </Suspense>
+  );
+}
+
+function PerfilInner() {
   const [email, setEmail] = useState("");
   const [atual, setAtual] = useState("");
   const [nova, setNova] = useState("");
@@ -16,9 +25,12 @@ export default function PerfilPage() {
   const [expira, setExpira] = useState<string | null>(null);
   const [abrindoCheckout, setAbrindoCheckout] = useState(false);
   const [msgCheckout, setMsgCheckout] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
-  const [avisoAssinatura, setAvisoAssinatura] = useState<
-    "ok" | "cancel" | "necessario" | null
-  >(null);
+
+  // Retorno do Stripe Checkout (?assinar=ok | ?assinar=cancel)
+  // ou bloqueio por plano (?assinar=necessario) — derivado da URL.
+  const a = useSearchParams().get("assinar");
+  const avisoAssinatura =
+    a === "ok" || a === "cancel" || a === "necessario" ? a : null;
 
   useEffect(() => {
     fetch("/api/auth/me")
@@ -29,16 +41,15 @@ export default function PerfilPage() {
         if (j?.assinaturaExpiraEm) setExpira(j.assinaturaExpiraEm);
       })
       .catch(() => {});
+  }, []);
 
-    // Retorno do Stripe Checkout (?assinar=ok | ?assinar=cancel)
-    // ou bloqueio por plano (?assinar=necessario)
-    const params = new URLSearchParams(window.location.search);
-    const a = params.get("assinar");
-    if (a === "ok" || a === "cancel" || a === "necessario") {
-      setAvisoAssinatura(a);
+  // Limpa o ?assinar= da URL depois de ler o aviso (o banner continua
+  // vindo dos searchParams até a próxima navegação).
+  useEffect(() => {
+    if (avisoAssinatura) {
       window.history.replaceState({}, "", "/app/perfil");
     }
-  }, []);
+  }, [avisoAssinatura]);
 
   async function assinar() {
     setAbrindoCheckout(true);

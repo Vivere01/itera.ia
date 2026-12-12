@@ -39,7 +39,10 @@ export default function ConcursosPage() {
   }
 
   useEffect(() => {
-    carregar();
+    fetch("/api/concursos")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((cs: Concurso[]) => setConcursos(cs))
+      .catch(() => {});
     fetch("/api/ia/edital")
       .then((r) => r.json())
       .then((j) => setIaAtiva(!!j.iaAtiva))

@@ -125,11 +125,10 @@ export default function ProvaPage() {
 
   useEffect(() => {
     if (segundos === null || resultado) return;
-    if (segundos <= 0) {
-      entregar();
-      return;
-    }
-    const t = setTimeout(() => setSegundos((s) => (s ?? 1) - 1), 1000);
+    const t = setTimeout(() => {
+      if (segundos <= 0) void entregar();
+      else setSegundos((s) => (s ?? 1) - 1);
+    }, 1000);
     return () => clearTimeout(t);
   }, [segundos, resultado, entregar]);
 

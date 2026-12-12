@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Helpers de ferramenta (hooks do graft) — não é código do app.
+    ".claude/**",
+    ".cursor/**",
   ]),
 ]);
 

@@ -111,3 +111,20 @@ CREATE TABLE IF NOT EXISTS revisoes (
   UNIQUE (user_id, questao_id)
 );
 CREATE INDEX IF NOT EXISTS idx_revisoes_user ON revisoes(user_id, proxima_em);
+
+-- Tempo gasto em cada questão (alimenta a Autópsia do Erro)
+ALTER TABLE tentativa_respostas ADD COLUMN IF NOT EXISTS tempo_segundos integer;
+
+-- Autópsia do Erro: causa do erro classificada com o usuário.
+-- categoria = escolha final do usuário (NULL até confirmar);
+-- sugestao_ia/justificativa = diagnóstico automático prévio.
+CREATE TABLE IF NOT EXISTS autopsias_erro (
+  tentativa_id  uuid NOT NULL REFERENCES tentativas(id) ON DELETE CASCADE,
+  questao_id    uuid NOT NULL REFERENCES questoes(id) ON DELETE CASCADE,
+  categoria     text CHECK (categoria IN ('atencao', 'conhecimento', 'interpretacao', 'tempo')),
+  sugestao_ia   text CHECK (sugestao_ia IN ('atencao', 'conhecimento', 'interpretacao', 'tempo')),
+  justificativa text,
+  atualizado_em timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tentativa_id, questao_id)
+);
+CREATE INDEX IF NOT EXISTS idx_autopsias_tentativa ON autopsias_erro(tentativa_id);

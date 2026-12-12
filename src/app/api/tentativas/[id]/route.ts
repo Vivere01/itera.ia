@@ -51,10 +51,11 @@ export async function GET(_req: NextRequest, { params }: Params) {
     gabarito: string;
     resposta: string | null;
     correta: boolean;
+    tempo_segundos: number | null;
   }>`
     SELECT sq.ordem, q.id AS questao_id, q.materia, q.enunciado,
            q.alt_a, q.alt_b, q.alt_c, q.alt_d, q.alt_e, q.gabarito,
-           tr.resposta, tr.correta
+           tr.resposta, tr.correta, tr.tempo_segundos
     FROM simulado_questoes sq
     JOIN questoes q ON q.id = sq.questao_id
     LEFT JOIN tentativa_respostas tr
@@ -69,6 +70,17 @@ export async function GET(_req: NextRequest, { params }: Params) {
     if (q.correta) stat.acertos++;
     porMateria.set(q.materia, stat);
   }
+
+  // Autópsia do Erro já classificada nesta tentativa (se houver).
+  const autopsias = await query<{
+    questao_id: string;
+    categoria: string | null;
+    sugestao_ia: string | null;
+    justificativa: string | null;
+  }>`
+    SELECT questao_id, categoria, sugestao_ia, justificativa
+    FROM autopsias_erro
+    WHERE tentativa_id = ${id}`;
 
   return NextResponse.json({
     tentativa: {
@@ -106,6 +118,13 @@ export async function GET(_req: NextRequest, { params }: Params) {
       gabarito: q.gabarito,
       resposta: q.resposta,
       correta: q.correta,
+      tempoSegundos: q.tempo_segundos,
+    })),
+    autopsias: autopsias.map((a) => ({
+      questaoId: a.questao_id,
+      categoria: a.categoria,
+      sugestaoIa: a.sugestao_ia,
+      justificativa: a.justificativa,
     })),
   });
 }

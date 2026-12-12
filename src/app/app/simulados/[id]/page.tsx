@@ -3,6 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
+import {
+  AUTOPSIA_INFO,
+  CATEGORIAS_AUTOPSIA,
+  type CategoriaAutopsia,
+} from "@/lib/autopsia";
 
 type Alternativa = { letra: string; texto: string };
 type QuestaoProva = {
@@ -44,7 +49,16 @@ type Resultado = {
     gabarito: string;
     resposta: string | null;
     correta: boolean;
+    tempoSegundos: number | null;
   }>;
+  autopsias: AutopsiaSalva[];
+};
+
+type AutopsiaSalva = {
+  questaoId: string;
+  categoria: CategoriaAutopsia | null;
+  sugestaoIa: CategoriaAutopsia | null;
+  justificativa: string | null;
 };
 
 export default function ProvaPage() {
@@ -64,6 +78,24 @@ export default function ProvaPage() {
   const [erro, setErro] = useState("");
 
   const enviandoRef = useRef(false);
+
+  // Tempo gasto em cada questão (alimenta a Autópsia do Erro)
+  const temposRef = useRef<Record<string, number>>({});
+  const atualRef = useRef(0);
+  const questoesRef = useRef<QuestaoProva[]>([]);
+  useEffect(() => {
+    atualRef.current = atual;
+  }, [atual]);
+  useEffect(() => {
+    questoesRef.current = questoes;
+  }, [questoes]);
+  useEffect(() => {
+    const t = setInterval(() => {
+      const q = questoesRef.current[atualRef.current];
+      if (q) temposRef.current[q.id] = (temposRef.current[q.id] ?? 0) + 1;
+    }, 1000);
+    return () => clearInterval(t);
+  }, []);
 
   // ── Carrega prova ou resultado ─────────────────────────────
   useEffect(() => {
@@ -103,7 +135,7 @@ export default function ProvaPage() {
       const res = await fetch(`/api/simulados/${id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ respostas }),
+        body: JSON.stringify({ respostas, tempos: temposRef.current }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -327,9 +359,62 @@ export default function ProvaPage() {
   );
 }
 
+function rotuloCategoria(a: AutopsiaSalva | null | undefined): string | null {
+  return a?.categoria ? AUTOPSIA_INFO[a.categoria].rotulo : null;
+}
+
 function ResultadoView({ r }: { r: Resultado }) {
   const { tentativa, porMateria, questoes } = r;
   const nota = Number(tentativa.nota);
+
+  // Autópsia do Erro (classificação com o usuário) por questão
+  const [autopsias, setAutopsias] = useState<Record<string, AutopsiaSalva>>(() =>
+    Object.fromEntries((r.autopsias ?? []).map((a) => [a.questaoId, a]))
+  );
+  const erradas = questoes.filter((q) => !q.correta);
+  const classificadas = erradas.filter(
+    (q) => autopsias[q.questaoId]?.categoria
+  ).length;
+  const porCategoria = CATEGORIAS_AUTOPSIA.map((cat) => ({
+    categoria: cat,
+    rotulo: AUTOPSIA_INFO[cat].rotulo,
+    qtd: erradas.filter((q) => autopsias[q.questaoId]?.categoria === cat)
+      .length,
+  }));
+
+  const aoSalvar = useCallback(
+    (questaoId: string, categoria: CategoriaAutopsia) => {
+      setAutopsias((prev) => ({
+        ...prev,
+        [questaoId]: {
+          questaoId,
+          categoria,
+          sugestaoIa: prev[questaoId]?.sugestaoIa ?? null,
+          justificativa: prev[questaoId]?.justificativa ?? null,
+        },
+      }));
+    },
+    []
+  );
+
+  const aoDiagnosticar = useCallback(
+    (
+      questaoId: string,
+      sugestao: CategoriaAutopsia,
+      justificativa: string | null
+    ) => {
+      setAutopsias((prev) => ({
+        ...prev,
+        [questaoId]: {
+          questaoId,
+          categoria: prev[questaoId]?.categoria ?? null,
+          sugestaoIa: sugestao,
+          justificativa,
+        },
+      }));
+    },
+    []
+  );
 
   return (
     <div className="space-y-6 animate-fade-up">
@@ -399,6 +484,41 @@ function ResultadoView({ r }: { r: Resultado }) {
         </div>
       </div>
 
+      {/* Autópsia do Erro — resumo das causas classificadas */}
+      {erradas.length > 0 && (
+        <div className="card p-5">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
+            Autópsia do erro
+          </h2>
+          <p className="mt-2 text-sm text-gray-600">
+            Para cada questão errada ou em branco, descubra a causa natural
+            do erro: a IA sugere e você confirma. É assim que se mostra onde
+            treinar — atenção, conteúdo, interpretação ou gestão do tempo.
+          </p>
+          <p className="mt-3 text-sm text-gray-900">
+            <strong>
+              {classificadas} de {erradas.length}
+            </strong>{" "}
+            erros classificados
+          </p>
+          <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-gray-100">
+            <div
+              className="h-full rounded-full bg-violet-500 transition-all"
+              style={{
+                width: `${Math.round((classificadas / erradas.length) * 100)}%`,
+              }}
+            />
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {porCategoria.map((c) => (
+              <span key={c.categoria} className="chip">
+                {c.rotulo}: {c.qtd}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Revisão questão a questão */}
       <div className="space-y-3">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
@@ -416,6 +536,11 @@ function ResultadoView({ r }: { r: Resultado }) {
               >
                 {q.ordem} · {q.correta ? "✓ certo" : q.resposta ? "✗ errado" : "○ branco"}
               </span>
+              {rotuloCategoria(autopsias[q.questaoId]) && (
+                <span className="mr-2 text-[11px] font-medium text-violet-700">
+                  {rotuloCategoria(autopsias[q.questaoId])}
+                </span>
+              )}
               <span className="text-gray-700">{q.enunciado.slice(0, 100)}…</span>
             </summary>
             <div className="mt-3 space-y-1.5 text-xs">
@@ -436,6 +561,15 @@ function ResultadoView({ r }: { r: Resultado }) {
                 </p>
               ))}
             </div>
+            {!q.correta && (
+              <AutopsiaErro
+                tentativaId={tentativa.id}
+                questao={q}
+                autopsia={autopsias[q.questaoId] ?? null}
+                onSalvar={aoSalvar}
+                onDiagnosticar={aoDiagnosticar}
+              />
+            )}
           </details>
         ))}
       </div>
@@ -451,6 +585,182 @@ function ResultadoView({ r }: { r: Resultado }) {
           Voltar
         </Link>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Autópsia do Erro de UMA questão errada/em branco: a IA sugere a
+ * causa natural do erro, o usuário confere e escolhe a categoria
+ * final (persistida via /api/tentativas/[id]/autopsia).
+ */
+function AutopsiaErro({
+  tentativaId,
+  questao,
+  autopsia,
+  onSalvar,
+  onDiagnosticar,
+}: {
+  tentativaId: string;
+  questao: Resultado["questoes"][number];
+  autopsia: AutopsiaSalva | null;
+  onSalvar: (questaoId: string, categoria: CategoriaAutopsia) => void;
+  onDiagnosticar: (
+    questaoId: string,
+    sugestao: CategoriaAutopsia,
+    justificativa: string | null
+  ) => void;
+}) {
+  const [diagnosticando, setDiagnosticando] = useState(false);
+  const [salvando, setSalvando] = useState<CategoriaAutopsia | null>(null);
+  const [erroMsg, setErroMsg] = useState("");
+
+  const sugestao = autopsia?.sugestaoIa ?? null;
+  const escolhida = autopsia?.categoria ?? null;
+
+  const diagnosticar = async () => {
+    setDiagnosticando(true);
+    setErroMsg("");
+    try {
+      const res = await fetch("/api/ia/autopsia", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tentativaId,
+          questaoId: questao.questaoId,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(
+          json?.erro ?? "Não consegui diagnosticar agora. Classifique manualmente."
+        );
+      }
+      onDiagnosticar(
+        questao.questaoId,
+        json.sugestao,
+        json.justificativa ?? null
+      );
+    } catch (e) {
+      setErroMsg(
+        e instanceof Error
+          ? e.message
+          : "Não consegui diagnosticar agora. Classifique manualmente."
+      );
+    } finally {
+      setDiagnosticando(false);
+    }
+  };
+
+  const escolher = async (categoria: CategoriaAutopsia) => {
+    setSalvando(categoria);
+    setErroMsg("");
+    try {
+      const res = await fetch(`/api/tentativas/${tentativaId}/autopsia`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ questaoId: questao.questaoId, categoria }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json?.erro ?? "Não consegui salvar a classificação.");
+      }
+      onSalvar(questao.questaoId, categoria);
+    } catch (e) {
+      setErroMsg(
+        e instanceof Error ? e.message : "Não consegui salvar a classificação."
+      );
+    } finally {
+      setSalvando(null);
+    }
+  };
+
+  return (
+    <div className="mt-4 rounded-lg border border-violet-200 bg-violet-50 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-violet-700">
+          Autópsia do erro
+        </h3>
+        {questao.tempoSegundos !== null && (
+          <span className="text-[11px] text-gray-600">
+            Tempo nesta questão: {questao.tempoSegundos}s
+          </span>
+        )}
+      </div>
+
+      {!questao.resposta && (
+        <p className="mt-1 text-xs text-gray-600">
+          Você deixou esta questão em branco.
+        </p>
+      )}
+
+      {sugestao ? (
+        <div className="mt-2 text-sm">
+          <p className="text-gray-900">
+            Sugestão da IA:{" "}
+            <strong>{AUTOPSIA_INFO[sugestao].rotulo}</strong>
+          </p>
+          {autopsia?.justificativa && (
+            <p className="mt-1 text-gray-700">{autopsia.justificativa}</p>
+          )}
+          <p className="mt-2 text-xs text-gray-600">
+            Confira com a sua experiência nesta prova e escolha a causa:
+          </p>
+        </div>
+      ) : (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <button
+            className="btn-primary px-3 py-1.5 text-xs"
+            onClick={diagnosticar}
+            disabled={diagnosticando}
+          >
+            {diagnosticando ? "Diagnosticando…" : "Diagnosticar com IA"}
+          </button>
+          <span className="text-xs text-gray-600">
+            ou escolha manualmente abaixo.
+          </span>
+        </div>
+      )}
+
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        {CATEGORIAS_AUTOPSIA.map((cat) => {
+          const info = AUTOPSIA_INFO[cat];
+          const marcada = escolhida === cat;
+          return (
+            <button
+              key={cat}
+              onClick={() => escolher(cat)}
+              disabled={salvando !== null}
+              className={`rounded-lg border px-3 py-2 text-left transition ${
+                marcada
+                  ? "border-violet-400 bg-white text-gray-900"
+                  : "border-gray-200 bg-white text-gray-700 hover:border-violet-300"
+              }`}
+            >
+              <span className="block text-xs font-semibold">
+                {info.rotulo}
+                {marcada && " ✓"}
+              </span>
+              <span className="mt-0.5 block text-[11px] leading-snug text-gray-500">
+                {info.descricao}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {escolhida && (
+        <p className="mt-2 text-[11px] text-emerald-700">
+          Causa registrada: {AUTOPSIA_INFO[escolhida].rotulo}
+          {sugestao && sugestao !== escolhida
+            ? " (diferente da sugestão da IA)"
+            : ""}
+        </p>
+      )}
+      {salvando && (
+        <p className="mt-1 text-[11px] text-gray-500">Salvando…</p>
+      )}
+      {erroMsg && <p className="mt-2 text-xs text-red-600">{erroMsg}</p>}
     </div>
   );
 }

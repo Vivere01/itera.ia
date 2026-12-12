@@ -79,7 +79,10 @@ export async function GET(_req: NextRequest, { params }: Params) {
 
 /**
  * POST /api/simulados/[id] — entrega → CORREÇÃO AUTOMÁTICA.
- * Body: { respostas: { [questaoId]: "A"|"B"|...|null } }
+ * Body: {
+ *   respostas: { [questaoId]: "A"|"B"|...|null },
+ *   tempos?: { [questaoId]: segundos gastos na questão }  // p/ Autópsia do Erro
+ * }
  */
 export async function POST(req: NextRequest, { params }: Params) {
   const sessao = await exigirSessao();
@@ -93,11 +96,22 @@ export async function POST(req: NextRequest, { params }: Params) {
   }
 
   let respostas: Record<string, string | null>;
+  let temposBrutos: Record<string, unknown> = {};
   try {
     const body = await req.json();
     respostas = body?.respostas ?? {};
+    if (body?.tempos && typeof body.tempos === "object") {
+      temposBrutos = body.tempos;
+    }
   } catch {
     return NextResponse.json({ erro: "JSON inválido." }, { status: 400 });
+  }
+
+  // Segundos por questão (limitados e saneados) — só para diagnóstico.
+  const tempos = new Map<string, number>();
+  for (const [qid, seg] of Object.entries(temposBrutos)) {
+    const n = Math.round(Number(seg));
+    if (Number.isFinite(n) && n > 0) tempos.set(qid, Math.min(n, 21600));
   }
 
   // Gabarito real (só no servidor)
@@ -115,7 +129,12 @@ export async function POST(req: NextRequest, { params }: Params) {
   let brancos = 0;
   const porMateria = new Map<string, { acertos: number; total: number }>();
 
-  type Linha = { questao_id: string; resposta: string | null; correta: boolean };
+  type Linha = {
+    questao_id: string;
+    resposta: string | null;
+    correta: boolean;
+    tempo_segundos: number | null;
+  };
   const linhas: Linha[] = [];
 
   for (const g of gabaritos) {
@@ -138,6 +157,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       questao_id: g.id,
       resposta: valida ? resposta : null,
       correta,
+      tempo_segundos: tempos.get(g.id) ?? null,
     });
   }
 
@@ -155,8 +175,8 @@ export async function POST(req: NextRequest, { params }: Params) {
 
   for (const l of linhas) {
     await query`
-      INSERT INTO tentativa_respostas (tentativa_id, questao_id, resposta, correta)
-      VALUES (${tentativa.id}, ${l.questao_id}, ${l.resposta}, ${l.correta})`;
+      INSERT INTO tentativa_respostas (tentativa_id, questao_id, resposta, correta, tempo_segundos)
+      VALUES (${tentativa.id}, ${l.questao_id}, ${l.resposta}, ${l.correta}, ${l.tempo_segundos})`;
   }
 
   await query`

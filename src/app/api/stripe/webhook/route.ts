@@ -13,6 +13,15 @@ import {
  * plano do usuário no banco. Configure em Stripe → Webhooks apontando
  * para https://SEU-DOMINIO/api/stripe/webhook e defina
  * STRIPE_WEBHOOK_SECRET (whsec_...) no ambiente.
+ *
+ * Eventos que esta rota processa (todos precisam estar marcados no
+ * dashboard do Stripe):
+ *   checkout.session.completed
+ *   checkout.session.async_payment_succeeded   ← Pix (pagamento assíncrono)
+ *   checkout.session.async_payment_failed
+ *   invoice.paid
+ *   invoice.payment_failed
+ *   customer.subscription.created / updated / deleted
  */
 
 async function usuarioPorCustomer(customerId: string): Promise<string | null> {
@@ -40,6 +49,29 @@ async function sincronizarAssinatura(sub: Stripe.Subscription) {
     WHERE id = ${userId}`;
 }
 
+/** Libera/atualiza o plano a partir de uma sessão de checkout concluída. */
+async function processarSessao(sessao: Stripe.Checkout.Session) {
+  const userId = sessao.metadata?.user_id;
+  const customerId =
+    typeof sessao.customer === "string" ? sessao.customer : null;
+  const subId =
+    typeof sessao.subscription === "string" ? sessao.subscription : null;
+
+  if (subId) {
+    const sub = await stripe().subscriptions.retrieve(subId);
+    await sincronizarAssinatura(sub);
+  } else if (userId) {
+    await query`
+      UPDATE users SET plano = 'pro', assinatura_status = 'ativa'
+      WHERE id = ${userId}`;
+  }
+  if (customerId && userId) {
+    await query`
+      UPDATE users SET stripe_customer_id = ${customerId}
+      WHERE id = ${userId} AND stripe_customer_id IS NULL`;
+  }
+}
+
 export async function POST(req: NextRequest) {
   const segredo = webhookSecret();
   if (!segredo) {
@@ -64,27 +96,34 @@ export async function POST(req: NextRequest) {
 
   try {
     switch (evento.type) {
-      // Pagamento confirmado → ativa o plano PRO
+      // Checkout concluído → sincroniza o plano, MAS só se o dinheiro já
+      // estiver confirmado. Pix e outros métodos assíncronos completam a
+      // sessão com payment_status "unpaid" — nesses casos quem libera é o
+      // checkout.session.async_payment_succeeded (ou o invoice.paid).
       case "checkout.session.completed": {
+        if (evento.data.object.payment_status === "unpaid") break;
+        await processarSessao(evento.data.object);
+        break;
+      }
+
+      // Pagamento assíncrono (ex.: Pix) confirmado depois → libera o plano.
+      case "checkout.session.async_payment_succeeded": {
+        await processarSessao(evento.data.object);
+        break;
+      }
+
+      // Pagamento assíncrono falhou → marca a assinatura como pendente.
+      case "checkout.session.async_payment_failed": {
         const sessao = evento.data.object;
-        const userId = sessao.metadata?.user_id;
         const customerId =
           typeof sessao.customer === "string" ? sessao.customer : null;
-        const subId =
-          typeof sessao.subscription === "string" ? sessao.subscription : null;
-
-        if (subId) {
-          const sub = await stripe().subscriptions.retrieve(subId);
-          await sincronizarAssinatura(sub);
-        } else if (userId) {
-          await query`
-            UPDATE users SET plano = 'pro', assinatura_status = 'ativa'
-            WHERE id = ${userId}`;
-        }
-        if (customerId && userId) {
-          await query`
-            UPDATE users SET stripe_customer_id = ${customerId}
-            WHERE id = ${userId} AND stripe_customer_id IS NULL`;
+        if (customerId) {
+          const userId = await usuarioPorCustomer(customerId);
+          if (userId) {
+            await query`
+              UPDATE users SET assinatura_status = 'pagamento_falhou'
+              WHERE id = ${userId}`;
+          }
         }
         break;
       }

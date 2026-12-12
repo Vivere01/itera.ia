@@ -57,6 +57,10 @@ export async function POST(req: NextRequest) {
     mode: "subscription" as const,
     line_items: [{ price: PRICE_PRO, quantity: 1 }],
     allowed_payment_method_types: FORMAS,
+    // Nome que aparece no topo do checkout (a conta Stripe é compartilhada
+    // com outros projetos, então fixamos por sessão em vez de mudar o
+    // Business name global da conta).
+    branding_settings: { display_name: "ITERA.IA" },
     metadata: { user_id: sessao.userId },
     subscription_data: { metadata: { user_id: sessao.userId } },
     // Pagamento ok → Home. Cancelou → Perfil (com botão de assinar de novo).

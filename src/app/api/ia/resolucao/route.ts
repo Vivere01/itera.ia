@@ -182,11 +182,17 @@ Seja enxuto mas completo: nada de enrolação, português claro, frases curtas. 
     system:
       "Você é um tutor de concursos. Monta resoluções comentadas com conceito, macetes, direção de estudo e exercícios progressivos com gabarito correto. Responde apenas JSON válido, sem markdown e sem comentários.",
     timeoutMs: 90_000,
-    maxOutputTokens: 3000,
+    maxOutputTokens: 4096,
   });
 
   const conteudo = gerado.ok ? normalizarResolucao(gerado.data) : null;
   if (!conteudo) {
+    console.error(
+      "[ia/resolucao] geração inválida:",
+      gerado.ok
+        ? `normalizacao (chaves=${Object.keys(gerado.data ?? {}).join(",")})`
+        : gerado.motivo
+    );
     return NextResponse.json(
       { erro: "Não consegui gerar a resolução completa agora. Tente novamente." },
       { status: 503 }

@@ -38,6 +38,11 @@ function texto(v: unknown, max = 1200): string {
 }
 
 function lista(v: unknown, maxItens: number, maxLen = 600): string[] {
+  // O modelo às vezes devolve um parágrafo único em vez de array.
+  if (typeof v === "string") {
+    const t = texto(v, maxLen);
+    return t ? [t] : [];
+  }
   if (!Array.isArray(v)) return [];
   return v
     .map((item) => texto(item, maxLen))

@@ -7,6 +7,9 @@ import Link from "next/link";
 type Questao = { id: string; materia: string };
 type Concurso = { id: string; nome: string; tempo_prova_min: number | null };
 
+/** Pedido pode passar do banco: a diferença é gerada no estilo das importadas. */
+const LIMITE_POR_MATERIA = 60;
+
 export default function NovoSimuladoPage() {
   const router = useRouter();
   const [questoes, setQuestoes] = useState<Questao[]>([]);
@@ -45,6 +48,13 @@ export default function NovoSimuladoPage() {
   }, [questoes]);
 
   const totalPedido = Object.values(porMateria).reduce((a, b) => a + b, 0);
+
+  // Quantas o banco não tem e precisarão ser geradas no estilo das suas
+  const totalFaltam = disponiveis.reduce(
+    (acc, [materia, max]) =>
+      acc + Math.max(0, (porMateria[materia] ?? 0) - max),
+    0
+  );
 
   async function gerar(e: React.FormEvent) {
     e.preventDefault();
@@ -155,7 +165,17 @@ export default function NovoSimuladoPage() {
                 >
                   <div>
                     <p className="text-sm">{materia}</p>
-                    <p className="text-[11px] text-gray-500">{max} disponíveis</p>
+                    <p className="text-[11px] text-gray-500">
+                      {max} no banco
+                      {(porMateria[materia] ?? 0) > 0 &&
+                        ` · pedido: ${porMateria[materia]}`}
+                      {(porMateria[materia] ?? 0) > max &&
+                        completarComIa &&
+                        ` · +${porMateria[materia] - max} nova(s) no estilo do banco`}
+                      {(porMateria[materia] ?? 0) > max &&
+                        !completarComIa &&
+                        ` · entram só as ${max} do banco`}
+                    </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
@@ -173,13 +193,16 @@ export default function NovoSimuladoPage() {
                     <input
                       type="number"
                       min={0}
-                      max={max}
+                      max={LIMITE_POR_MATERIA}
                       className="input w-20 px-2 py-1 text-center"
                       value={porMateria[materia] ?? 0}
                       onChange={(e) =>
                         setPorMateria((p) => ({
                           ...p,
-                          [materia]: Math.min(max, Math.max(0, Number(e.target.value))),
+                          [materia]: Math.min(
+                            LIMITE_POR_MATERIA,
+                            Math.max(0, Number(e.target.value) || 0)
+                          ),
                         }))
                       }
                     />
@@ -189,7 +212,10 @@ export default function NovoSimuladoPage() {
                       onClick={() =>
                         setPorMateria((p) => ({
                           ...p,
-                          [materia]: Math.min(max, (p[materia] ?? 0) + 1),
+                          [materia]: Math.min(
+                            LIMITE_POR_MATERIA,
+                            (p[materia] ?? 0) + 1
+                          ),
                         }))
                       }
                     >
@@ -215,10 +241,26 @@ export default function NovoSimuladoPage() {
             </span>
             <span className="block text-xs text-gray-500">
               Se faltar questão, criamos novas seguindo o padrão de enunciado das
-              provas que você importou.
+              provas que você importou. Você pode pedir mais do que tem no
+              banco — ex.: 10 de uma matéria tendo só 3.
             </span>
           </span>
         </label>
+
+        {totalFaltam > 0 && completarComIa && (
+          <p className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-800">
+            Serão geradas {totalFaltam} questão(ões) novas no estilo do seu
+            banco para completar o simulado. Pedidos grandes levam alguns
+            minutos.
+          </p>
+        )}
+
+        {totalFaltam > 0 && !completarComIa && (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            Você pediu mais do que tem no banco em algumas matérias. Sem
+            completar, entram só as questões já disponíveis.
+          </p>
+        )}
 
         {msg && (
           <p

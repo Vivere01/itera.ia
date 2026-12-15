@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
   const materias = (Array.isArray(body.materias) ? body.materias : [])
     .map((m) => ({
       nome: String(m?.nome ?? "").trim(),
-      qtd: Math.max(1, Math.min(100, Math.round(Number(m?.qtd) || 0))),
+      qtd: Math.max(1, Math.min(60, Math.round(Number(m?.qtd) || 0))),
     }))
     .filter((m) => m.nome && m.qtd > 0)
     .slice(0, 20);
@@ -94,8 +94,15 @@ export async function POST(req: NextRequest) {
   for (const m of materias) {
     let disponiveis = await buscar(m.nome, m.qtd);
 
-    // Lacuna → cria questões novas no estilo das já importadas.
-    if (completarComIa && disponiveis.length < m.qtd) {
+    // Lacuna → cria questões novas no estilo das já importadas, em
+    // lotes de até MAX_GERACAO (até 3 lotes = 60 por matéria), até
+    // fechar a quantidade pedida ou a IA não gerar mais nada.
+    let rodadas = 0;
+    while (
+      completarComIa &&
+      disponiveis.length < m.qtd &&
+      rodadas < 3
+    ) {
       const faltam = Math.min(m.qtd - disponiveis.length, MAX_GERACAO);
       const criadas = await gerarEInserirQuestoes({
         userId: sessao.userId,
@@ -103,7 +110,9 @@ export async function POST(req: NextRequest) {
         qtd: faltam,
         concursoId,
       });
-      if (criadas > 0) disponiveis = await buscar(m.nome, m.qtd);
+      rodadas++;
+      if (criadas === 0) break;
+      disponiveis = await buscar(m.nome, m.qtd);
     }
 
     if (disponiveis.length < m.qtd) {

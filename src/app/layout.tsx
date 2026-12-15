@@ -16,6 +16,11 @@ export const metadata: Metadata = {
   title: "ITERA.IA — Motor de Aprovação em Concursos",
   description:
     "Inteligença adaptativa para concursos: simulados gerados por IA, correção automática e um cérebro visual do seu aprendizado.",
+  icons: {
+    icon: "/icon.png",
+    shortcut: "/favicon.ico",
+    apple: "/apple-icon.png",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

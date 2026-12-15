@@ -68,8 +68,13 @@ export async function POST(req: NextRequest) {
   const porMateria = new Map<string, number>();
 
   for (const q of questoes) {
+    // Matéria: a da seção da prova (declarada pela banca) tem prioridade
+    // sobre a heurística de palavras-chave, que erra em conteúdos
+    // técnicos específicos (aí inventava Informática/Direito Civil etc.).
     const materia =
-      materiaPadrao || classificarMateria(`${q.enunciado} ${fonte ?? ""}`);
+      materiaPadrao ||
+      q.materia ||
+      classificarMateria(`${q.enunciado} ${fonte ?? ""}`);
 
     await query`
       INSERT INTO questoes

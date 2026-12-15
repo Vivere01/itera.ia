@@ -9,6 +9,8 @@ export type QuestaoLida = {
   enunciado: string;
   alternativas: Partial<Record<"A" | "B" | "C" | "D" | "E", string>>;
   gabarito: string | null;
+  /** Matéria da seção/cabeçalho da prova onde a questão está (se houver). */
+  materia: string | null;
 };
 
 /** Heurística de classificação automática por matéria. */
@@ -116,6 +118,28 @@ function ehInstrucao(l: string): boolean {
   return /^\s*\d{1,2}\s*[-–.]\s+\S/.test(l);
 }
 
+/**
+ * Cabeçalho de seção da prova ("LÍNGUA PORTUGUESA", "MATEMÁTICA",
+ * "CONHECIMENTOS ESPECÍFICOS (Fase 1)") — em caixa alta, linha curta.
+ * Devolve a matéria da seção, null para resetar ("CONHECIMENTOS GERAIS"
+ * sozinho não define matéria) ou undefined se não for cabeçalho.
+ * É a fonte mais confiável de matéria: a banca declara, não chutamos.
+ */
+function materiaDoCabecalhoSecao(linha: string): string | null | undefined {
+  const t = linha.trim();
+  if (!t || t.length > 80) return undefined;
+  // Caixa alta no título — ignorando parênteses tipo "(Fase 1)".
+  const titulo = t.replace(/\([^)]*\)/g, "").trim();
+  if (titulo !== titulo.toUpperCase()) return undefined;
+  if (/^CONHECIMENTOS ESPECÍFICOS\b/.test(t)) return "Conhecimentos Específicos";
+  if (/^CONHECIMENTOS GERAIS\b/.test(t)) return null;
+  if (/^LÍNGUA PORTUGUESA\b/.test(t)) return "Língua Portuguesa";
+  if (/^MATEMÁTICA\b/.test(t)) return "Matemática";
+  if (/^RACIOCÍNIO LÓGICO\b/.test(t)) return "Raciocínio Lógico";
+  if (/^INFORMÁTICA\b/.test(t)) return "Informática";
+  return undefined;
+}
+
 /** Próxima linha com texto real (pula linhas em branco e cabeçalhos). */
 function proximaProsa(linhas: string[], inicio: number): string | null {
   for (let i = inicio + 1; i < linhas.length; i++) {
@@ -216,6 +240,8 @@ export function parseProva(texto: string): QuestaoLida[] {
 
   /** Letra da última alternativa aberta — linhas seguintes são continuação. */
   let ultimaAlt: "A" | "B" | "C" | "D" | "E" | null = null;
+  /** Seção atual da prova (cabeçalho) — matéria declarada pela banca. */
+  let secaoAtual: string | null = null;
   /** A questão atual tem fração quebrada pelo extrator ("81 (B) 2"). */
   let quebrouFracao = false;
   /** Estamos dentro do bloco "GABARITO ..." no fim da prova. */
@@ -228,6 +254,16 @@ export function parseProva(texto: string): QuestaoLida[] {
     // "PROFISSIONAL TRANSPETRO...") — nunca é conteúdo da questão e,
     // como prosa, colava no fim da última alternativa da página.
     if (ehLinhaDePagina(linha)) continue;
+
+    // Cabeçalho de seção ("LÍNGUA PORTUGUESA", "MATEMÁTICA",
+    // "CONHECIMENTOS ESPECÍFICOS") entre questões: define a matéria
+    // das próximas. Só vale fora de questão em andamento (antes da
+    // alternativa A) para não roubar texto do enunciado.
+    const secao = materiaDoCabecalhoSecao(linha);
+    if (secao !== undefined && (!atual || atual.alternativas.A)) {
+      secaoAtual = secao;
+      continue;
+    }
 
     // Linha de chave ("QUESTÃO 36: C") — o mapa já foi montado acima.
     if (RE_CHAVE.test(linha)) continue;
@@ -308,7 +344,13 @@ export function parseProva(texto: string): QuestaoLida[] {
       }
     }
     if (num) {
-      atual = { numero: num, enunciado: "", alternativas: {}, gabarito: null };
+      atual = {
+        numero: num,
+        enunciado: "",
+        alternativas: {},
+        gabarito: null,
+        materia: secaoAtual,
+      };
       questoes.push(atual);
       ultimaAlt = null;
       quebrouFracao = false;

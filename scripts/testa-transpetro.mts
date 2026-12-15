@@ -17,6 +17,7 @@ const prova = `01 - O candidato recebeu do fiscal o seguinte material para confe
 2
 3
 CONHECIMENTOS GERAIS (Fase 2)
+LÍNGUA PORTUGUESA
 
 RASCUNHO
 5TRANSPETRO
@@ -30,6 +31,7 @@ O principal objetivo do texto é
 (E) apresentar dados estatísticos
 
 6TRANSPETRO
+MATEMÁTICA
 2
 Um recipiente, inicialmente vazio, encontra-se apoiado em uma
 superfície plana e horizontal. A probabilidade é
@@ -57,6 +59,8 @@ de 0 a 10. O gráfico de colunas correspondente é
 0
 Distribuição dos 50 alunos que fizeram uma prova
 Número de Alunos
+(A) alternativa A da questão três
+CONHECIMENTOS ESPECÍFICOS (Fase 1)
 4
 No triângulo ABC, apresentado na Figura 1, os pontos M e N
 dividem o lado AB em três partes congruentes.
@@ -66,7 +70,7 @@ const r = parseProva(prova);
 console.log("lidas:", r.length);
 for (const q of r) {
   console.log(
-    `Q${q.numero} gab=${q.gabarito} enunciado="${q.enunciado.slice(0, 50)}" alts=[${Object.entries(
+    `Q${q.numero} mat=${q.materia} gab=${q.gabarito} enunciado="${q.enunciado.slice(0, 50)}" alts=[${Object.entries(
       q.alternativas
     )
       .map(([k, v]) => `${k}:${v}`)
@@ -88,5 +92,8 @@ const ok =
   frac?.D === "2/5" &&
   frac?.E === "4/9" &&
   q4?.enunciado.startsWith("No triângulo ABC") &&
+  q1?.materia === "Língua Portuguesa" &&
+  q2?.materia === "Matemática" &&
+  q4?.materia === "Conhecimentos Específicos" &&
   !lixo;
 console.log(ok ? "TUDO OK" : `FALHOU${lixo ? ` (lixo: ${lixo[0]})` : ""}`);

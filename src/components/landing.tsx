@@ -139,33 +139,15 @@ export function VslSlot() {
   return (
     <div className="relative mx-auto mt-12 w-full max-w-3xl lg:mt-16">
       <div className="relative aspect-video overflow-hidden rounded-3xl bg-[#1e2530] shadow-[0_24px_60px_rgba(30,37,48,0.25)]">
-        <div
-          aria-hidden
-          className="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-violet-500/25 blur-3xl"
+        <iframe
+          className="absolute inset-0 h-full w-full"
+          src="https://www.youtube.com/embed/du73imhRt7s"
+          title="Apresentação do Itera.IA"
+          loading="lazy"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allowFullScreen
         />
-        <div
-          aria-hidden
-          className="absolute -bottom-20 -left-10 h-56 w-56 rounded-full bg-violet-500/15 blur-3xl"
-        />
-        <div className="relative flex h-full flex-col items-center justify-center px-6 text-center">
-          <span className="flex h-16 w-16 items-center justify-center rounded-full border border-white/25 bg-white/10 lg:h-20 lg:w-20">
-            <svg
-              width="26"
-              height="26"
-              viewBox="0 0 24 24"
-              fill="white"
-              aria-hidden
-            >
-              <path d="M8 5.5v13l11-6.5z" />
-            </svg>
-          </span>
-          <p className="mt-5 text-lg font-bold text-white lg:text-xl">
-            Veja o ITERA.IA funcionando
-          </p>
-          <p className="mt-1 text-sm text-gray-300">
-            Do simulado à autópsia do erro — em poucos minutos.
-          </p>
-        </div>
       </div>
     </div>
   );

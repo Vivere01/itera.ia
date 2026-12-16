@@ -4,6 +4,10 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
+import {
+  trackCompleteRegistration,
+  trackInitiateCheckout,
+} from "@/lib/meta-pixel";
 
 /**
  * Card de autenticação ITERA.IA — fiel ao mockup:
@@ -92,10 +96,12 @@ export function AuthCard({ abaInicial = "entrar" }: { abaInicial?: "entrar" | "c
       // Plataforma não tem plano grátis: quem cria conta vai direto para o
       // Checkout do Stripe e só depois cai na Home (/app).
       if (aba === "criar") {
+        trackCompleteRegistration();
         try {
           const r = await fetch("/api/stripe/checkout", { method: "POST" });
           const j = await r.json();
           if (r.ok && j?.url) {
+            trackInitiateCheckout();
             window.location.href = j.url; // sai da página (mantém "Abrindo...")
             return;
           }

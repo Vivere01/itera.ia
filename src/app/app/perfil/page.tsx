@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { trackInitiateCheckout } from "@/lib/meta-pixel";
 
 export default function PerfilPage() {
   return (
@@ -60,6 +61,7 @@ function PerfilInner() {
       if (!res.ok || !json.url) {
         throw new Error(json.erro ?? "Falha ao abrir o checkout.");
       }
+      trackInitiateCheckout();
       window.location.href = json.url;
       return; // navega para o Stripe
     } catch (e) {

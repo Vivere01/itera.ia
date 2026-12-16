@@ -63,8 +63,9 @@ export async function POST(req: NextRequest) {
     branding_settings: { display_name: "ITERA.IA" },
     metadata: { user_id: sessao.userId },
     subscription_data: { metadata: { user_id: sessao.userId } },
-    // Pagamento ok → Home. Cancelou → Perfil (com botão de assinar de novo).
-    success_url: `${origem}/app`,
+    // Pagamento ok → Home (com o session_id p/ o Pixel disparar
+    // Purchase só após validação no servidor). Cancelou → Perfil.
+    success_url: `${origem}/app?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${origem}/app/perfil?assinar=cancel`,
   };
 

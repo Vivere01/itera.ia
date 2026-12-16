@@ -3,6 +3,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import {
+  trackCompleteRegistration,
+  trackInitiateCheckout,
+} from "@/lib/meta-pixel";
 
 /**
  * Telas do fluxo de e-mail: recuperar senha, redefinir senha e
@@ -254,6 +258,7 @@ export function ConfirmarEmailCard() {
         });
         const json = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(json?.erro ?? "Tente novamente.");
+        trackCompleteRegistration();
         setEstado("ok");
       } catch (err) {
         setEstado("erro");
@@ -272,6 +277,7 @@ export function ConfirmarEmailCard() {
       const r = await fetch("/api/stripe/checkout", { method: "POST" });
       const j = await r.json().catch(() => ({}));
       if (r.ok && j?.url) {
+        trackInitiateCheckout();
         window.location.href = j.url;
         return;
       }

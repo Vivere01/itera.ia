@@ -7,6 +7,7 @@ import {
   stripe,
   webhookSecret,
 } from "@/lib/stripe";
+import { enviarPurchaseCapi } from "@/lib/meta-capi";
 
 /**
  * POST /api/stripe/webhook — recebe eventos do Stripe e sincroniza o
@@ -50,7 +51,10 @@ async function sincronizarAssinatura(sub: Stripe.Subscription) {
 }
 
 /** Libera/atualiza o plano a partir de uma sessão de checkout concluída. */
-async function processarSessao(sessao: Stripe.Checkout.Session) {
+async function processarSessao(
+  sessao: Stripe.Checkout.Session,
+  metaCtx: { ip?: string; userAgent?: string } = {}
+) {
   const userId = sessao.metadata?.user_id;
   const customerId =
     typeof sessao.customer === "string" ? sessao.customer : null;
@@ -70,6 +74,31 @@ async function processarSessao(sessao: Stripe.Checkout.Session) {
       UPDATE users SET stripe_customer_id = ${customerId}
       WHERE id = ${userId} AND stripe_customer_id IS NULL`;
   }
+
+  // Purchase server-side (Conversions API) — mesmo event_id do Pixel do
+  // navegador (dedupe na Meta). Falha aqui NUNCA derruba o webhook.
+  try {
+    const donoId =
+      userId ??
+      (customerId ? await usuarioPorCustomer(customerId) : null);
+    let email: string | undefined;
+    if (donoId) {
+      const rows = await query<{ email: string }>`
+        SELECT email FROM users WHERE id = ${donoId}`;
+      email = rows[0]?.email;
+    }
+    await enviarPurchaseCapi({
+      sessionId: sessao.id,
+      userId: donoId,
+      email,
+      valorCentavos: sessao.amount_total ?? 0,
+      moeda: sessao.currency ?? undefined,
+      ip: metaCtx.ip,
+      userAgent: metaCtx.userAgent,
+    });
+  } catch (e) {
+    console.error("[meta-capi] purchase do webhook:", e);
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -83,6 +112,10 @@ export async function POST(req: NextRequest) {
 
   const corpo = await req.text();
   const assinatura = req.headers.get("stripe-signature");
+  const metaCtx = {
+    ip: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || undefined,
+    userAgent: req.headers.get("user-agent") ?? undefined,
+  };
 
   let evento: Stripe.Event;
   try {
@@ -102,13 +135,13 @@ export async function POST(req: NextRequest) {
       // checkout.session.async_payment_succeeded (ou o invoice.paid).
       case "checkout.session.completed": {
         if (evento.data.object.payment_status === "unpaid") break;
-        await processarSessao(evento.data.object);
+        await processarSessao(evento.data.object, metaCtx);
         break;
       }
 
       // Pagamento assíncrono (ex.: Pix) confirmado depois → libera o plano.
       case "checkout.session.async_payment_succeeded": {
-        await processarSessao(evento.data.object);
+        await processarSessao(evento.data.object, metaCtx);
         break;
       }
 

@@ -153,6 +153,101 @@ export function VslSlot() {
   );
 }
 
+// ── Depoimentos (marquee para a direita) ────────────────────────────
+// ATENÇÃO: textos EXEMPLO (placeholder). Substituir por depoimentos
+// reais (nome, cargo/concurso e citação autorizados) antes de divulgar.
+
+const DEPOIMENTOS = [
+  {
+    nome: "Mariana S.",
+    cargo: "Aprovada — TRT 2ª Região",
+    texto:
+      "Eu relia o mesmo resumo há meses. A autópsia mostrou que meu problema era interpretação, não conteúdo — e o plano de fixação mudou meu jogo.",
+  },
+  {
+    nome: "Rafael T.",
+    cargo: "Aprovado — INSS",
+    texto:
+      "O simulado tem a cara da banca, mas o diferencial é o depois: cada erro explicado com macete e exercício em nível crescente.",
+  },
+  {
+    nome: "Camila R.",
+    cargo: "Aprovada — Banco do Brasil",
+    texto:
+      "Saí do “estudar mais” para o “estudar certo”. Saber que eu errava por falta de tempo, não por conteúdo, destravou tudo.",
+  },
+  {
+    nome: "Diego M.",
+    cargo: "Aprovado — Polícia Federal",
+    texto:
+      "Importei provas antigas e, em minutos, tinha um banco inteiro classificado por matéria. A revisão dos erros virou meu material principal.",
+  },
+  {
+    nome: "Juliana P.",
+    cargo: "Aprovada — TRT 15ª Região",
+    texto:
+      "A resolução comentada é outro patamar: conceito, pegadinha da banca e fixação. Parei de trocar de cursinho em cursinho.",
+  },
+  {
+    nome: "Fernando A.",
+    cargo: "Aprovado — Petrobras",
+    texto:
+      "Em poucos minutos por dia, com simulado + autópsia, fechei lacunas que eu arrastava havia dois anos.",
+  },
+] as const;
+
+function iniciais(nome: string): string {
+  return nome
+    .split(" ")
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+}
+
+export function DepoimentosMarquee() {
+  const itens = [...DEPOIMENTOS, ...DEPOIMENTOS];
+  return (
+    <div className="group relative overflow-hidden">
+      {/* Bordas suaves */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-y-0 left-0 z-10 w-14 bg-gradient-to-r from-[#f4f5f7] to-transparent"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-y-0 right-0 z-10 w-14 bg-gradient-to-l from-[#f4f5f7] to-transparent"
+      />
+      <div className="flex w-max animate-marquee-direita gap-4 pr-4 group-hover:[animation-play-state:paused]">
+        {itens.map((d, i) => (
+          <figure
+            key={`${d.nome}-${i}`}
+            className="flex w-[300px] shrink-0 flex-col rounded-2xl border border-gray-200 bg-white p-5 shadow-sm lg:w-[340px]"
+          >
+            <span className="text-sm tracking-widest text-violet-600" aria-label="5 estrelas">
+              ★★★★★
+            </span>
+            <blockquote className="mt-3 flex-1 text-sm leading-relaxed text-gray-700">
+              “{d.texto}”
+            </blockquote>
+            <figcaption className="mt-4 flex items-center gap-3 border-t border-gray-100 pt-3">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-violet-100 text-xs font-bold text-violet-700">
+                {iniciais(d.nome)}
+              </span>
+              <span>
+                <span className="block text-sm font-semibold text-gray-900">
+                  {d.nome}
+                </span>
+                <span className="block text-xs text-gray-500">{d.cargo}</span>
+              </span>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // ── FAQ (objetivo) ──────────────────────────────────────────────────
 
 const PERGUNTAS = [

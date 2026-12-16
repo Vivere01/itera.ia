@@ -1,7 +1,13 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { getSessao } from "@/lib/auth";
-import { Faq, Reveal, TituloDigitando, VslSlot } from "@/components/landing";
+import {
+  DepoimentosMarquee,
+  Faq,
+  Reveal,
+  TituloDigitando,
+  VslSlot,
+} from "@/components/landing";
 
 const PASSOS = [
   {
@@ -168,6 +174,21 @@ export default async function Home() {
             </div>
           </Reveal>
         </div>
+      </section>
+
+      {/* Depoimentos — marquee para a direita */}
+      <section className="overflow-hidden pb-20 lg:pb-24">
+        <Reveal className="mx-auto max-w-2xl px-6 text-center">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-violet-600">
+            Depoimentos
+          </p>
+          <h2 className="mt-2 text-2xl font-bold tracking-tight text-gray-900 lg:text-3xl">
+            Quem já está dentro, recomenda
+          </h2>
+        </Reveal>
+        <Reveal className="mt-8">
+          <DepoimentosMarquee />
+        </Reveal>
       </section>
 
       {/* Preço */}

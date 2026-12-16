@@ -89,6 +89,13 @@ body {
 }
 .animate-marquee { animation: marquee 30s linear infinite; }
 
+/* Desliza para a direita (depoimentos) */
+@keyframes marquee-direita {
+  from { transform: translateX(-50%); }
+  to { transform: translateX(0); }
+}
+.animate-marquee-direita { animation: marquee-direita 45s linear infinite; }
+
 .reveal {
   opacity: 0;
   transform: translateY(24px);
@@ -102,5 +109,6 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .reveal { opacity: 1; transform: none; transition: none; }
   .animate-marquee { animation: none; }
+  .animate-marquee-direita { animation: none; }
   .animate-fade-up { animation: none; }
 }

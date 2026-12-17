@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import { usePathname } from "next/navigation";
 
 /**
@@ -53,7 +54,7 @@ export function SuporteWhatsAppItem() {
 }
 
 /** Botão flutuante — apenas fora do app (some dentro de /app/*). */
-export function SuporteWhatsAppFlutuante() {
+function SuporteWhatsAppFlutuanteInner() {
   const pathname = usePathname();
   if (pathname?.startsWith("/app")) return null;
 
@@ -72,5 +73,13 @@ export function SuporteWhatsAppFlutuante() {
       </span>
       <span className="hidden sm:inline">Suporte</span>
     </a>
+  );
+}
+
+export function SuporteWhatsAppFlutuante() {
+  return (
+    <Suspense fallback={null}>
+      <SuporteWhatsAppFlutuanteInner />
+    </Suspense>
   );
 }

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { MetaPixel, PurchaseTracker } from "@/components/meta-pixel";
-import { SuporteWhatsApp } from "@/components/suporte-whatsapp";
+import { SuporteWhatsAppFlutuante } from "@/components/suporte-whatsapp";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -35,7 +35,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <MetaPixel />
         <PurchaseTracker />
         {children}
-        <SuporteWhatsApp />
+        <SuporteWhatsAppFlutuante />
       </body>
     </html>
   );

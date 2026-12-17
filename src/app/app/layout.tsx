@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { exigirSessao } from "@/lib/auth";
 import { LogoutButton } from "./logout-button";
+import { SuporteWhatsAppItem } from "@/components/suporte-whatsapp";
 
 const NAV = [
   { href: "/app", titulo: "Início", icone: "⌂" },
@@ -39,6 +40,7 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
               <span className="hidden sm:inline">{item.titulo}</span>
             </Link>
           ))}
+          <SuporteWhatsAppItem />
         </nav>
 
         <div className="flex flex-col items-end gap-2 lg:mt-auto lg:items-stretch">

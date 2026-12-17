@@ -14,6 +14,7 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS stripe_customer_id text;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS plano text NOT NULL DEFAULT 'free';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS assinatura_status text;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS assinatura_expira_em timestamptz;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS cancelar_no_fim boolean NOT NULL DEFAULT false;
 
 -- Concursos alvo do usuário
 CREATE TABLE IF NOT EXISTS concursos (

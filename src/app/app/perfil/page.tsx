@@ -26,6 +26,9 @@ function PerfilInner() {
   const [expira, setExpira] = useState<string | null>(null);
   const [abrindoCheckout, setAbrindoCheckout] = useState(false);
   const [msgCheckout, setMsgCheckout] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
+  const [cancelarNoFim, setCancelarNoFim] = useState(false);
+  const [confirmandoCancelamento, setConfirmandoCancelamento] = useState(false);
+  const [processandoAssinatura, setProcessandoAssinatura] = useState(false);
 
   // Retorno do Stripe Checkout (?assinar=ok | ?assinar=cancel)
   // ou bloqueio por plano (?assinar=necessario) — derivado da URL.
@@ -40,6 +43,7 @@ function PerfilInner() {
         if (j?.email) setEmail(j.email);
         if (j?.plano) setPlano(j.plano);
         if (j?.assinaturaExpiraEm) setExpira(j.assinaturaExpiraEm);
+        if (typeof j?.cancelarNoFim === "boolean") setCancelarNoFim(j.cancelarNoFim);
       })
       .catch(() => {});
   }, []);
@@ -71,6 +75,44 @@ function PerfilInner() {
       });
     }
     setAbrindoCheckout(false);
+  }
+
+  async function controlarAssinatura(acao: "cancelar" | "reativar") {
+    setProcessandoAssinatura(true);
+    setMsgCheckout(null);
+    try {
+      const res = await fetch("/api/stripe/assinatura", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ acao }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json.erro ?? "Falha ao atualizar a assinatura.");
+      }
+      if (json.expiraEm) setExpira(json.expiraEm);
+      if (typeof json.cancelarNoFim === "boolean") {
+        setCancelarNoFim(json.cancelarNoFim);
+      }
+      setConfirmandoCancelamento(false);
+      setMsgCheckout({
+        tipo: "ok",
+        texto:
+          acao === "cancelar"
+            ? "Assinatura será encerrada ao fim do período. Você mantém o acesso até lá — nenhuma nova cobrança será feita."
+            : "Assinatura reativada. A renovação automática voltou.",
+      });
+    } catch (e) {
+      setMsgCheckout({
+        tipo: "erro",
+        texto:
+          e instanceof Error
+            ? e.message
+            : "Falha ao atualizar a assinatura.",
+      });
+    } finally {
+      setProcessandoAssinatura(false);
+    }
   }
 
   async function trocar(e: React.FormEvent) {
@@ -148,18 +190,30 @@ function PerfilInner() {
             </p>
             <p className="mt-1 font-medium">
               {plano === "pro" ? (
-                <>
-                  ITERA.IA PRO{" "}
-                  <span className="text-emerald-600">✓ ativo</span>
-                </>
+                cancelarNoFim ? (
+                  <>
+                    ITERA.IA PRO{" "}
+                    <span className="text-amber-600">
+                      ✓ ativo até {dataExpira ?? "o fim do período"}
+                    </span>
+                    <span className="block text-sm font-normal text-gray-500">
+                      Cancelamento agendado — nenhuma nova cobrança.
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    ITERA.IA PRO{" "}
+                    <span className="text-emerald-600">✓ ativo</span>
+                    {dataExpira && (
+                      <span className="text-sm font-normal text-gray-500">
+                        {" "}
+                        — renova em {dataExpira}
+                      </span>
+                    )}
+                  </>
+                )
               ) : (
                 "Nenhum plano ativo"
-              )}
-              {plano === "pro" && dataExpira && (
-                <span className="text-sm font-normal text-gray-500">
-                  {" "}
-                  — renova em {dataExpira}
-                </span>
               )}
             </p>
           </div>
@@ -173,6 +227,61 @@ function PerfilInner() {
             </button>
           )}
         </div>
+        {plano === "pro" && (
+          <div className="mt-5 border-t border-gray-100 pt-4">
+            {cancelarNoFim ? (
+              <>
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                  Seu acesso continua até{" "}
+                  <strong>{dataExpira ?? "o fim do período atual"}</strong>.
+                  Depois disso, o plano encerra automaticamente.
+                </p>
+                <button
+                  className="btn-primary mt-3"
+                  onClick={() => controlarAssinatura("reativar")}
+                  disabled={processandoAssinatura}
+                >
+                  {processandoAssinatura
+                    ? "Reativando…"
+                    : "Reativar assinatura"}
+                </button>
+              </>
+            ) : confirmandoCancelamento ? (
+              <>
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                  Tem certeza? Você mantém o acesso até{" "}
+                  <strong>{dataExpira ?? "o fim do período atual"}</strong> e
+                  nenhuma renovação será cobrada depois disso.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    className="inline-flex items-center justify-center rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-50"
+                    onClick={() => controlarAssinatura("cancelar")}
+                    disabled={processandoAssinatura}
+                  >
+                    {processandoAssinatura
+                      ? "Cancelando…"
+                      : "Sim, cancelar assinatura"}
+                  </button>
+                  <button
+                    className="btn-ghost"
+                    onClick={() => setConfirmandoCancelamento(false)}
+                    disabled={processandoAssinatura}
+                  >
+                    Voltar
+                  </button>
+                </div>
+              </>
+            ) : (
+              <button
+                className="inline-flex items-center justify-center rounded-xl border border-red-300 bg-white px-4 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                onClick={() => setConfirmandoCancelamento(true)}
+              >
+                Cancelar assinatura
+              </button>
+            )}
+          </div>
+        )}
         {msgCheckout && (
           <p
             className={`mt-3 rounded-lg px-3 py-2 text-sm ${

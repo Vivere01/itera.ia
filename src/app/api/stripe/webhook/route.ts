@@ -46,7 +46,8 @@ async function sincronizarAssinatura(sub: Stripe.Subscription) {
     UPDATE users
     SET plano = ${ativo ? "pro" : "free"},
         assinatura_status = ${sub.status},
-        assinatura_expira_em = ${expira}
+        assinatura_expira_em = ${expira},
+        cancelar_no_fim = ${sub.cancel_at_period_end ?? false}
     WHERE id = ${userId}`;
 }
 
@@ -66,7 +67,8 @@ async function processarSessao(
     await sincronizarAssinatura(sub);
   } else if (userId) {
     await query`
-      UPDATE users SET plano = 'pro', assinatura_status = 'ativa'
+      UPDATE users
+      SET plano = 'pro', assinatura_status = 'ativa', cancelar_no_fim = false
       WHERE id = ${userId}`;
   }
   if (customerId && userId) {
@@ -221,7 +223,7 @@ export async function POST(req: NextRequest) {
             await query`
               UPDATE users
               SET plano = 'free', assinatura_status = 'cancelada',
-                  assinatura_expira_em = NULL
+                  assinatura_expira_em = NULL, cancelar_no_fim = false
               WHERE id = ${userId}`;
           }
         } else {

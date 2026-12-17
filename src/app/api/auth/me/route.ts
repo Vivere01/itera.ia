@@ -19,8 +19,10 @@ export async function GET() {
     plano: string;
     assinatura_status: string | null;
     assinatura_expira_em: string | null;
+    cancelar_no_fim: boolean;
   }>`
-    SELECT email, plano, assinatura_status, assinatura_expira_em::text
+    SELECT email, plano, assinatura_status,
+           assinatura_expira_em::text, cancelar_no_fim
     FROM users WHERE id = ${sessao.userId}`;
 
   const u = rows[0];
@@ -34,6 +36,7 @@ export async function GET() {
     plano: u.plano,
     assinaturaStatus: u.assinatura_status,
     assinaturaExpiraEm: u.assinatura_expira_em,
+    cancelarNoFim: u.cancelar_no_fim,
   });
 }
 

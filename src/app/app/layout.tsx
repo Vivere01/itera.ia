@@ -9,6 +9,7 @@ const NAV = [
   { href: "/app/concursos", titulo: "Concursos", icone: "◎" },
   { href: "/app/banco", titulo: "Banco de questões", icone: "▤" },
   { href: "/app/simulados", titulo: "Simulados", icone: "◷" },
+  { href: "/app/autopsia", titulo: "Autópsia de Erros", icone: "⌕" },
   { href: "/app/cerebro", titulo: "Cérebro", icone: "✦" },
   { href: "/app/perfil", titulo: "Perfil", icone: "⚙" },
 ];

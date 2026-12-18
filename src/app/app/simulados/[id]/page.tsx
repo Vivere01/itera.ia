@@ -369,6 +369,15 @@ function ResultadoView({ r }: { r: Resultado }) {
   const { tentativa, porMateria, questoes } = r;
   const nota = Number(tentativa.nota);
 
+  // Deep link #q-<questaoId> (vindo da aba Autópsia): abre a questão.
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (hash.startsWith("#q-")) {
+      const el = document.getElementById(hash.slice(1));
+      if (el instanceof HTMLDetailsElement) el.open = true;
+    }
+  }, []);
+
   // Autópsia do Erro (classificação com o usuário) por questão
   const [autopsias, setAutopsias] = useState<Record<string, AutopsiaSalva>>(() =>
     Object.fromEntries((r.autopsias ?? []).map((a) => [a.questaoId, a]))
@@ -526,6 +535,12 @@ function ResultadoView({ r }: { r: Resultado }) {
               </span>
             ))}
           </div>
+          <Link
+            href="/app/autopsia"
+            className="mt-4 inline-block text-sm font-medium text-violet-700 underline underline-offset-2 hover:text-violet-900"
+          >
+            Ver a evolução dos seus erros →
+          </Link>
         </div>
       )}
 
@@ -535,7 +550,7 @@ function ResultadoView({ r }: { r: Resultado }) {
           Revisão — gabarito
         </h2>
         {questoes.map((q) => (
-          <details key={q.questaoId} className="card p-4">
+          <details key={q.questaoId} id={`q-${q.questaoId}`} className="card p-4">
             <summary className="cursor-pointer text-sm">
               <span
                 className={`mr-2 chip ${

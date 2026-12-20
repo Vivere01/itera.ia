@@ -38,6 +38,40 @@ export function trackCompleteRegistration(): void {
   trackMeta("CompleteRegistration", { content_name: "ITERA.IA" });
 }
 
+export function trackLeadQuiz(params?: {
+  causa?: string;
+  perfil?: string;
+  concursoAlvo?: string;
+  dificuldade?: string;
+  tentativas?: string;
+}): void {
+  trackMeta("Lead", {
+    content_name: "ITERA.IA — Quiz de diagnóstico",
+    content_category: "quiz",
+    ...(params?.causa ? { content_ids: [params.causa] } : {}),
+    ...(params?.perfil ? { perfil: params.perfil } : {}),
+    ...(params?.concursoAlvo ? { concurso_alvo: params.concursoAlvo } : {}),
+    ...(params?.dificuldade ? { dificuldade: params.dificuldade } : {}),
+    ...(params?.tentativas ? { tentativas: params.tentativas } : {}),
+  });
+}
+
+export function trackQuizFundadorWhatsApp(causa: string): void {
+  trackMeta("Contact", {
+    content_name: "Acesso de fundador — WhatsApp",
+    content_category: "quiz",
+    content_ids: [causa],
+  });
+}
+
+export function trackQuizResultado(causa: string): void {
+  trackMeta("ViewContent", {
+    content_name: "Diagnóstico do quiz",
+    content_category: "quiz",
+    content_ids: [causa],
+  });
+}
+
 export function trackInitiateCheckout(): void {
   trackMeta("InitiateCheckout", {
     content_name: "ITERA.IA PRO",

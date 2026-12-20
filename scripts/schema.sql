@@ -158,3 +158,40 @@ CREATE TABLE IF NOT EXISTS email_tokens (
 );
 CREATE INDEX IF NOT EXISTS idx_email_tokens_hash ON email_tokens(token_hash, tipo);
 CREATE INDEX IF NOT EXISTS idx_email_tokens_user ON email_tokens(user_id, tipo, criado_em DESC);
+
+-- Leads do quiz de campanha (/quiz, tráfego Meta Ads) — captura fora do
+-- produto: nome/e-mail/WhatsApp + diagnóstico (autópsia) + UTMs.
+-- Não cria conta: só vira usuário se a pessoa se cadastrar depois.
+CREATE TABLE IF NOT EXISTS leads_quiz (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  nome              text NOT NULL,
+  email             text NOT NULL,
+  whatsapp          text,
+  celular_normalizado text,
+  perfil            text NOT NULL DEFAULT '',
+  grupo_concurso    text NOT NULL DEFAULT '',
+  causa_dominante   text NOT NULL DEFAULT '',
+  causa_secundaria  text,
+  placar            jsonb NOT NULL DEFAULT '{}'::jsonb,
+  respostas         jsonb NOT NULL DEFAULT '{}'::jsonb,
+  utm_source        text NOT NULL DEFAULT '',
+  utm_medium        text NOT NULL DEFAULT '',
+  utm_campaign      text NOT NULL DEFAULT '',
+  utm_content       text NOT NULL DEFAULT '',
+  utm_term          text NOT NULL DEFAULT '',
+  fbclid            text NOT NULL DEFAULT '',
+  origem            text NOT NULL DEFAULT 'quiz',
+  consentimento     boolean NOT NULL DEFAULT false,
+  criado_em         timestamptz NOT NULL DEFAULT now(),
+  atualizado_em     timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_leads_quiz_email ON leads_quiz (lower(email));
+CREATE INDEX IF NOT EXISTS idx_leads_quiz_criado ON leads_quiz (criado_em DESC);
+CREATE INDEX IF NOT EXISTS idx_leads_quiz_causa ON leads_quiz (causa_dominante);
+
+-- Qualificação do quiz: prova/concurso alvo informado pelo lead,
+-- dificuldade auto-relatada e número de tentativas naquele concurso.
+ALTER TABLE leads_quiz ADD COLUMN IF NOT EXISTS concurso_alvo text NOT NULL DEFAULT '';
+ALTER TABLE leads_quiz ADD COLUMN IF NOT EXISTS dificuldade text NOT NULL DEFAULT '';
+ALTER TABLE leads_quiz ADD COLUMN IF NOT EXISTS tentativas text NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_leads_quiz_concurso ON leads_quiz (concurso_alvo);

@@ -18,7 +18,7 @@ import { queryOne } from "./lib/db";
  * A plataforma não tem plano grátis: quem não é PRO não entra no app.
  */
 
-const ROTAS_LIVRES = ["/api/auth", "/api/stripe"];
+const ROTAS_LIVRES = ["/api/auth", "/api/stripe", "/api/quiz"];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;

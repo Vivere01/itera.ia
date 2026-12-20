@@ -7,6 +7,7 @@ import Image from "next/image";
 import {
   trackCompleteRegistration,
   trackInitiateCheckout,
+  trackMeta,
 } from "@/lib/meta-pixel";
 
 /**
@@ -93,9 +94,28 @@ export function AuthCard({ abaInicial = "entrar" }: { abaInicial?: "entrar" | "c
         return;
       }
 
+      try {
+        const emailQuiz = window.sessionStorage.getItem("quiz-email");
+        if (emailQuiz && emailQuiz.toLowerCase() === email.trim().toLowerCase()) {
+          window.sessionStorage.removeItem("quiz-email");
+          trackMeta("Lead", { content_name: "Lead qualificado pelo quiz" });
+        }
+      } catch {
+        // sessionStorage indisponível — sem reforço de atribuição
+      }
+
       // Plataforma não tem plano grátis: quem cria conta vai direto para o
       // Checkout do Stripe e só depois cai na Home (/app).
       if (aba === "criar") {
+        try {
+          const emailQuiz = window.sessionStorage.getItem("quiz-email");
+          if (emailQuiz && emailQuiz.toLowerCase() === email.trim().toLowerCase()) {
+            window.sessionStorage.removeItem("quiz-email");
+            trackMeta("Lead", { content_name: "Lead qualificado pelo quiz" });
+          }
+        } catch {
+          // sessionStorage indisponível — sem reforço de atribuição
+        }
         trackCompleteRegistration();
         try {
           const r = await fetch("/api/stripe/checkout", { method: "POST" });

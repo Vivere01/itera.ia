@@ -263,15 +263,11 @@ export default function QuizPage() {
         ) : etapa === 0 ? (
           <>
             <h1 className="text-2xl font-bold leading-tight tracking-tight text-gray-900">
-              Qual concurso ou prova você quer passar?
+              Qual é o seu concurso dos sonhos ou que você está se preparando?
             </h1>
-            <p className="mt-3 text-sm leading-relaxed text-gray-600">
-              Escreva o órgão, a banca ou o cargo — por exemplo: “Petrobras
-              Manutenção Eletrônica”, “TRT SP” ou “PF Agente”.
-            </p>
             <div className="mt-6">
-              <label htmlFor="quiz-concurso-alvo" className="label">
-                Concurso / prova alvo
+              <label htmlFor="quiz-concurso-alvo" className="sr-only">
+                Concurso dos sonhos ou que você está se preparando
               </label>
               <input
                 id="quiz-concurso-alvo"
@@ -281,13 +277,9 @@ export default function QuizPage() {
                   setConcursoAlvo(e.target.value);
                   setErro("");
                 }}
-                placeholder="Ex.: Petrobras — Manutenção Eletrônica"
                 className={INPUT}
                 autoComplete="off"
               />
-              <p className="mt-2 text-xs text-gray-400">
-                Usamos isso para personalizar seu diagnóstico e o plano de estudo.
-              </p>
             </div>
           </>
         ) : etapa === 1 ? (

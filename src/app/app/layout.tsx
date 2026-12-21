@@ -22,31 +22,45 @@ const NAV = [
 export default function AppLayout({ children }: LayoutProps<"/app">) {
   return (
     <div className="flex min-h-dvh flex-col lg:flex-row">
-      {/* Sidebar */}
-      <aside className="flex w-full flex-row items-center justify-between border-b border-gray-200 bg-white px-4 py-3 lg:min-h-dvh lg:w-60 lg:flex-col lg:items-stretch lg:justify-start lg:border-b-0 lg:border-r lg:px-4 lg:py-6">
+      {/* Topo mobile/tablet */}
+      <header className="border-b border-gray-200 bg-white px-3 py-3 sm:px-4 lg:hidden">
+        <div className="flex items-center justify-between gap-3">
+          <Link href="/" className="shrink-0 text-lg font-bold">
+            <span className="text-gray-900">ITERA.IA</span>
+          </Link>
+          <span className="min-w-0 truncate text-xs text-gray-500">
+            <Suspense fallback={null}>
+              <EmailSessao />
+            </Suspense>
+          </span>
+        </div>
+      </header>
+
+      {/* Sidebar (desktop) */}
+      <aside className="hidden w-60 flex-col border-gray-200 bg-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:border-r lg:px-4 lg:py-6">
         <Link href="/" className="text-lg font-bold">
           <span className="text-gray-900">
             ITERA.IA
           </span>
         </Link>
 
-        <nav className="flex flex-row gap-1 lg:mt-8 lg:flex-col">
+        <nav className="flex flex-col gap-1 lg:mt-8">
           {NAV.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-gray-600 transition hover:bg-gray-100 hover:text-gray-900"
+              className="flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-sm text-gray-600 transition hover:bg-gray-100 hover:text-gray-900"
             >
-              <span className="w-4 text-center text-violet-600">{item.icone}</span>
-              <span className="hidden sm:inline">{item.titulo}</span>
+              <span className="w-4 text-center text-lg leading-none text-violet-600">{item.icone}</span>
+              <span>{item.titulo}</span>
             </Link>
           ))}
           <SuporteWhatsAppItem />
         </nav>
 
-        <div className="flex flex-col items-end gap-2 lg:mt-auto lg:items-stretch">
+        <div className="mt-6 flex flex-col gap-2 lg:mt-auto">
           <Suspense
-            fallback={<span className="hidden text-xs text-gray-400 lg:block">…</span>}
+            fallback={<span className="block text-xs text-gray-400">…</span>}
           >
             <EmailSessao />
           </Suspense>
@@ -57,8 +71,8 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
       </aside>
 
       {/* Conteúdo — bloqueado até a sessão confirmar (redireciona se anônimo) */}
-      <main className="flex-1 px-4 py-6 lg:px-10 lg:py-10">
-        <div className="mx-auto max-w-5xl">
+      <main className="min-w-0 flex-1 px-3 pb-24 pt-5 sm:px-5 lg:px-10 lg:pb-10 lg:pt-10">
+        <div className="mx-auto w-full max-w-5xl">
           <Suspense
             fallback={
               <div className="flex min-h-40 items-center justify-center text-sm text-gray-500">
@@ -70,6 +84,41 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
           </Suspense>
         </div>
       </main>
+
+      {/* Navegação inferior mobile/tablet */}
+      <nav
+        aria-label="Navegação principal"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 backdrop-blur lg:hidden"
+      >
+        <div className="mx-auto grid max-w-2xl grid-cols-8 px-1 pb-[env(safe-area-inset-bottom)]">
+          {NAV.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-center text-gray-600 transition hover:bg-gray-100 hover:text-gray-900"
+            >
+              <span className="text-base leading-none text-violet-600">{item.icone}</span>
+              <span className="w-full truncate text-[9px] font-medium leading-tight">
+                {item.titulo}
+              </span>
+            </Link>
+          ))}
+          <a
+            href="https://wa.me/552231900615?text=Ol%C3%A1!%20Preciso%20de%20ajuda%20com%20o%20ITERA.IA."
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Suporte pelo WhatsApp"
+            className="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-center text-gray-600 transition hover:bg-gray-100 hover:text-gray-900"
+          >
+            <span className="text-base leading-none text-[#1eb856]" aria-hidden>
+              ●
+            </span>
+            <span className="w-full truncate text-[9px] font-medium leading-tight">
+              Suporte
+            </span>
+          </a>
+        </div>
+      </nav>
     </div>
   );
 }
@@ -83,7 +132,7 @@ async function Guard({ children }: { children: React.ReactNode }) {
 async function EmailSessao() {
   const sessao = await exigirSessao();
   return (
-    <span className="hidden truncate text-xs text-gray-500 lg:block">
+    <span className="block truncate text-xs text-gray-500">
       {sessao.email}
     </span>
   );

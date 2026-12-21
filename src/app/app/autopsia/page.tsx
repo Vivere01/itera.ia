@@ -152,23 +152,23 @@ export default async function AutopsiaPage({
   ] as const;
 
   return (
-    <div className="space-y-8 animate-fade-up">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="space-y-6 sm:space-y-8 animate-fade-up">
+      <div className="flex flex-col-reverse gap-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold">Autópsia de Erros</h1>
           <p className="mt-1 text-sm text-gray-500">
             A evolução dos seus erros — e a causa por trás de cada um.
           </p>
         </div>
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {filtros.map((f) => (
             <Link
               key={f.valor}
               href={`/app/autopsia?periodo=${f.valor}`}
               className={
                 periodo === f.valor
-                  ? "rounded-full bg-[#1e2530] px-3.5 py-1.5 text-xs font-semibold text-white"
-                  : "rounded-full border border-gray-300 bg-white px-3.5 py-1.5 text-xs font-medium text-gray-600 hover:border-violet-400"
+                  ? "inline-flex min-h-11 items-center rounded-full bg-[#1e2530] px-4 py-2 text-xs font-semibold text-white sm:min-h-0 sm:py-1.5"
+                  : "inline-flex min-h-11 items-center rounded-full border border-gray-300 bg-white px-4 py-2 text-xs font-medium text-gray-600 hover:border-violet-400 sm:min-h-0 sm:py-1.5"
               }
             >
               {f.rotulo}
@@ -243,8 +243,8 @@ export default async function AutopsiaPage({
           </div>
 
           {/* Progressão semanal */}
-          <div className="card p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="card overflow-x-auto p-4 sm:p-6">
+            <div className="flex min-w-[560px] items-center justify-between gap-3">
               <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
                 Progressão dos erros classificados
               </h2>
@@ -262,7 +262,7 @@ export default async function AutopsiaPage({
             </div>
 
             {semanas.every((s) => s.total === 0) ? (
-              <p className="mt-6 text-sm text-gray-600">
+              <p className="mt-6 min-w-[560px] text-sm text-gray-600">
                 Nenhum erro classificado nas últimas 12 semanas. Na autópsia
                 de um simulado, confirme a causa de cada erro e sua
                 progressão aparecerá aqui.
@@ -270,7 +270,7 @@ export default async function AutopsiaPage({
             ) : (
               <svg
                 viewBox="0 0 720 210"
-                className="mt-5 w-full"
+                className="mt-5 w-full min-w-[560px]"
                 role="img"
                 aria-label="Gráfico de barras empilhadas dos erros classificados por semana e por causa"
               >
@@ -340,7 +340,7 @@ export default async function AutopsiaPage({
             )}
 
             {dias && (
-              <div className="mt-5 space-y-1.5 border-t border-gray-100 pt-4">
+              <div className="mt-5 min-w-[560px] space-y-1.5 border-t border-gray-100 pt-4">
                 {porCategoria.map((c) => {
                   const delta = c.qtd - c.anterior;
                   return (
@@ -366,8 +366,8 @@ export default async function AutopsiaPage({
           </div>
 
           {/* Recentes + pendentes */}
-          <div className="grid gap-6 lg:grid-cols-2">
-            <div className="card p-6">
+          <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
+            <div className="card p-4 sm:p-6 min-w-0">
               <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
                 Classificados recentes
               </h2>
@@ -408,7 +408,7 @@ export default async function AutopsiaPage({
               )}
             </div>
 
-            <div className="card scroll-mt-28 p-6" id="pendentes">
+            <div className="card scroll-mt-28 p-4 sm:p-6 min-w-0" id="pendentes">
               <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
                 Aguardando autópsia ({pendentes.length})
               </h2>

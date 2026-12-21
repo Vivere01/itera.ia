@@ -154,7 +154,7 @@ function PerfilInner() {
     : null;
 
   return (
-    <div className="max-w-lg space-y-8 animate-fade-up">
+    <div className="w-full max-w-lg space-y-6 sm:space-y-8 animate-fade-up">
       <div>
         <h1 className="text-2xl font-bold">Perfil</h1>
         <p className="mt-1 text-sm text-gray-500">Sua conta e segurança.</p>
@@ -300,7 +300,7 @@ function PerfilInner() {
         )}
       </div>
 
-      <form onSubmit={trocar} className="card space-y-4 p-6">
+      <form onSubmit={trocar} className="card space-y-4 p-4 sm:p-6">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
           Trocar senha
         </h2>
@@ -347,7 +347,7 @@ function PerfilInner() {
           </p>
         )}
 
-        <button type="submit" className="btn-primary" disabled={salvando}>
+        <button type="submit" className="btn-primary w-full sm:w-auto" disabled={salvando}>
           {salvando ? "Salvando..." : "Alterar senha"}
         </button>
       </form>

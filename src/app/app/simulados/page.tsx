@@ -32,7 +32,7 @@ export default function SimuladosPage() {
             quiser.
           </p>
         </div>
-        <Link href="/app/simulados/novo" className="btn-primary">
+        <Link href="/app/simulados/novo" className="btn-primary w-full sm:w-auto">
           + Novo simulado
         </Link>
       </div>
@@ -81,7 +81,7 @@ export default function SimuladosPage() {
               </div>
               <Link
                 href={`/app/simulados/${s.id}`}
-                className="btn-ghost"
+                className="btn-ghost w-full sm:w-auto"
               >
                 {s.status === "concluido" ? "Ver resultado" : "Iniciar"}
               </Link>

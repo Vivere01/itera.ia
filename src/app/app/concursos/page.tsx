@@ -123,7 +123,7 @@ export default function ConcursosPage() {
       </div>
 
       {/* Formulário */}
-      <form onSubmit={salvar} className="card space-y-5 p-6">
+      <form onSubmit={salvar} className="card space-y-5 p-4 sm:p-6">
         <div>
           <label className="label" htmlFor="nome">Nome do concurso</label>
           <input
@@ -200,7 +200,7 @@ export default function ConcursosPage() {
           </p>
         )}
 
-        <button type="submit" className="btn-primary" disabled={salvando}>
+        <button type="submit" className="btn-primary w-full sm:w-auto" disabled={salvando}>
           {salvando ? "Salvando..." : "Salvar concurso"}
         </button>
       </form>

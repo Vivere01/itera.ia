@@ -217,7 +217,7 @@ export default function BancoPage() {
       )}
 
       {/* Upload de prova antiga */}
-      <form onSubmit={enviarProva} className="card space-y-4 p-6">
+      <form onSubmit={enviarProva} className="card space-y-4 p-4 sm:p-6">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
           📄 Subir prova antiga
         </h2>
@@ -274,14 +274,14 @@ export default function BancoPage() {
             A classificação por matéria é automática — você pode ajustar depois.
           </p>
         </div>
-        <button type="submit" className="btn-primary" disabled={enviando}>
+        <button type="submit" className="btn-primary w-full sm:w-auto" disabled={enviando}>
           {enviando ? "Importando..." : "Importar questões"}
         </button>
       </form>
 
       {/* Cadastro manual */}
-      <div className="card p-6">
-        <div className="flex items-center justify-between">
+      <div className="card p-4 sm:p-6">
+        <div className="flex items-start justify-between gap-3">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
             ✏️ Cadastrar questão manualmente
           </h2>
@@ -343,8 +343,8 @@ export default function BancoPage() {
       </div>
 
       {/* Geração no estilo das importadas */}
-      <div className="card p-6">
-        <div className="flex items-center justify-between">
+      <div className="card p-4 sm:p-6">
+        <div className="flex items-start justify-between gap-3">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
             ✨ Gerar questões no estilo das importadas
           </h2>
@@ -363,7 +363,7 @@ export default function BancoPage() {
         </p>
 
         {gerarAberto && (
-          <form onSubmit={enviarGeracao} className="mt-4 flex flex-wrap items-end gap-3 animate-fade-up">
+          <form onSubmit={enviarGeracao} className="mt-4 flex flex-col gap-3 animate-fade-up sm:flex-row sm:flex-wrap sm:items-end">
             <div>
               <label className="label" htmlFor="gerar-materia">Matéria</label>
               <select
@@ -395,7 +395,7 @@ export default function BancoPage() {
             </div>
             <button
               type="submit"
-              className="btn-primary"
+              className="btn-primary w-full sm:w-auto"
               disabled={gerando || !gerarMateria || questoes.length === 0}
             >
               {gerando ? "⏳ Gerando..." : "Gerar questões"}
@@ -437,7 +437,7 @@ export default function BancoPage() {
         ) : (
           <div className="space-y-2">
             {filtradas.slice(0, 50).map((q) => (
-              <details key={q.id} className="card p-4">
+              <details key={q.id} className="card p-3 sm:p-4">
                 <summary className="cursor-pointer text-sm">
                   <span className="mr-2 chip">{q.materia}</span>
                   {q.enunciado.slice(0, 110)}

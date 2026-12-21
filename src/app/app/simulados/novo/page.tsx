@@ -102,7 +102,7 @@ export default function NovoSimuladoPage() {
         </p>
       </div>
 
-      <form onSubmit={gerar} className="card space-y-6 p-6">
+      <form onSubmit={gerar} className="card space-y-6 p-4 sm:p-6">
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className="label" htmlFor="titulo">Título (opcional)</label>
@@ -161,11 +161,11 @@ export default function NovoSimuladoPage() {
               {disponiveis.map(([materia, max]) => (
                 <div
                   key={materia}
-                  className="flex items-center justify-between rounded-lg border border-gray-200 bg-gray-50 px-4 py-2.5"
+                  className="flex flex-col gap-3 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:py-2.5"
                 >
-                  <div>
-                    <p className="text-sm">{materia}</p>
-                    <p className="text-[11px] text-gray-500">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{materia}</p>
+                    <p className="text-[11px] leading-relaxed text-gray-500">
                       {max} no banco
                       {(porMateria[materia] ?? 0) > 0 &&
                         ` · pedido: ${porMateria[materia]}`}
@@ -177,10 +177,11 @@ export default function NovoSimuladoPage() {
                         ` · entram só as ${max} do banco`}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
                     <button
                       type="button"
-                      className="btn-ghost px-2 py-1"
+                      aria-label={`Diminuir quantidade de ${materia}`}
+                      className="btn-ghost min-h-11 w-11 px-2 py-1 sm:min-h-9 sm:w-9"
                       onClick={() =>
                         setPorMateria((p) => ({
                           ...p,
@@ -192,6 +193,8 @@ export default function NovoSimuladoPage() {
                     </button>
                     <input
                       type="number"
+                      inputMode="numeric"
+                      aria-label={`Quantidade de questões de ${materia}`}
                       min={0}
                       max={LIMITE_POR_MATERIA}
                       className="input w-20 px-2 py-1 text-center"
@@ -208,7 +211,8 @@ export default function NovoSimuladoPage() {
                     />
                     <button
                       type="button"
-                      className="btn-ghost px-2 py-1"
+                      aria-label={`Aumentar quantidade de ${materia}`}
+                      className="btn-ghost min-h-11 w-11 px-2 py-1 sm:min-h-9 sm:w-9"
                       onClick={() =>
                         setPorMateria((p) => ({
                           ...p,
@@ -274,11 +278,11 @@ export default function NovoSimuladoPage() {
           </p>
         )}
 
-        <div className="flex items-center gap-4">
-          <button type="submit" className="btn-primary" disabled={gerando}>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+          <button type="submit" className="btn-primary w-full sm:w-auto" disabled={gerando}>
             {gerando ? "Gerando..." : `Gerar simulado (${totalPedido} questões)`}
           </button>
-          <Link href="/app/simulados" className="btn-ghost">Cancelar</Link>
+          <Link href="/app/simulados" className="btn-ghost w-full sm:w-auto">Cancelar</Link>
         </div>
       </form>
     </div>

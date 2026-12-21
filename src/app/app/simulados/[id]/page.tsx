@@ -200,31 +200,31 @@ export default function ProvaPage() {
   return (
     <div className="space-y-5 animate-fade-up">
       {/* Cabeçalho estilo banca real */}
-      <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="text-center sm:text-left">
+      <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 sm:p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 text-left">
             {simulado.banca && (
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-violet-700">
+              <p className="truncate text-xs font-semibold uppercase tracking-[0.2em] text-violet-700">
                 {simulado.banca}
               </p>
             )}
             {simulado.concurso_nome && (
-              <p className="mt-0.5 text-sm font-semibold">{simulado.concurso_nome}</p>
+              <p className="mt-0.5 break-words text-sm font-semibold">{simulado.concurso_nome}</p>
             )}
-            <p className="text-xs text-gray-600">{simulado.titulo}</p>
+            <p className="break-words text-xs text-gray-600">{simulado.titulo}</p>
             {simulado.cargo && (
-              <p className="text-[11px] text-gray-500">{simulado.cargo}</p>
+              <p className="break-words text-[11px] text-gray-500">{simulado.cargo}</p>
             )}
           </div>
           <div
-            className={`rounded-lg border px-4 py-2 text-center font-mono ${
+            className={`shrink-0 rounded-lg border px-3 py-2 text-center font-mono sm:px-4 ${
               urgentes
                 ? "border-red-300 bg-red-50 text-red-700"
                 : "border-violet-200 bg-violet-50 text-violet-700"
             }`}
           >
             <p className="text-[10px] uppercase tracking-wide opacity-70">Tempo</p>
-            <p className="text-xl font-bold">
+            <p className="text-xl font-bold tabular-nums">
               {String(minutos).padStart(2, "0")}:{String(secs).padStart(2, "0")}
             </p>
           </div>
@@ -239,7 +239,7 @@ export default function ProvaPage() {
             <button
               key={item.id}
               onClick={() => setAtual(i)}
-              className={`h-8 w-8 rounded-md text-xs font-medium transition ${
+              className={`h-10 min-w-10 rounded-md px-2 text-xs font-medium transition sm:h-8 sm:min-w-8 sm:px-0 ${
                 i === atual
                   ? "bg-[#1e2530] text-white"
                   : marcada
@@ -258,12 +258,12 @@ export default function ProvaPage() {
 
       {/* Questão */}
       {q && (
-        <div className="card p-5 lg:p-6">
-          <div className="flex items-center justify-between">
+        <div className="card p-4 sm:p-5 lg:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="chip">Questão {q.ordem}</span>
-            <span className="chip">{q.materia}</span>
+            <span className="chip max-w-full truncate">{q.materia}</span>
           </div>
-          <p className="mt-4 whitespace-pre-line text-sm leading-relaxed text-gray-900">
+          <p className="mt-4 whitespace-pre-line break-words text-base leading-relaxed text-gray-900 sm:text-sm">
             {q.enunciado}
           </p>
 
@@ -281,7 +281,7 @@ export default function ProvaPage() {
                       return novo;
                     })
                   }
-                  className={`flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-left text-sm transition ${
+                  className={`flex min-h-12 w-full items-start gap-3 rounded-lg border px-3.5 py-3 text-left text-base leading-relaxed transition sm:text-sm ${
                     marcada
                       ? "border-violet-400 bg-violet-50 text-gray-900"
                       : "border-gray-200 bg-white text-gray-700 hover:border-gray-300"
@@ -309,9 +309,9 @@ export default function ProvaPage() {
       )}
 
       {/* Ações */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="sticky bottom-[4.5rem] z-30 -mx-1 flex items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white/95 p-2 shadow-sm backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none">
         <button
-          className="btn-ghost"
+          className="btn-ghost flex-1 sm:flex-none"
           onClick={() => setAtual((a) => Math.max(0, a - 1))}
           disabled={atual === 0}
         >
@@ -319,11 +319,11 @@ export default function ProvaPage() {
         </button>
 
         {atual < questoes.length - 1 ? (
-          <button className="btn-ghost" onClick={() => setAtual((a) => a + 1)}>
+          <button className="btn-ghost flex-1 sm:flex-none" onClick={() => setAtual((a) => a + 1)}>
             Próxima →
           </button>
         ) : (
-          <button className="btn-primary" onClick={() => setConfirmar(true)}>
+          <button className="btn-primary flex-1 sm:flex-none" onClick={() => setConfirmar(true)}>
             Entregar prova
           </button>
         )}
@@ -346,7 +346,7 @@ export default function ProvaPage() {
                 <> As {questoes.length - respondidas} em branco contarão como erro.</>
               )}
             </p>
-            <div className="flex gap-3">
+            <div className="flex flex-col-reverse gap-3 sm:flex-row">
               <button className="btn-primary flex-1" onClick={entregar} disabled={entregando}>
                 {entregando ? "Corrigindo..." : "Sim, entregar"}
               </button>
@@ -438,7 +438,7 @@ function ResultadoView({ r }: { r: Resultado }) {
   return (
     <div className="space-y-6 animate-fade-up">
       {/* Cabeçalho do resultado */}
-      <div className="rounded-xl border border-gray-200 bg-gray-50 p-5 text-center">
+      <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 text-center sm:p-5">
         {tentativa.banca && (
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-violet-700">
             {tentativa.banca}
@@ -450,7 +450,7 @@ function ResultadoView({ r }: { r: Resultado }) {
         <p className="text-xs text-gray-600">Resultado — {tentativa.titulo}</p>
 
         <p
-          className={`mt-5 text-6xl font-bold ${
+          className={`mt-5 text-5xl font-bold sm:text-6xl ${
             nota >= 70 ? "text-emerald-600" : nota >= 50 ? "text-amber-600" : "text-red-600"
           }`}
         >
@@ -473,7 +473,7 @@ function ResultadoView({ r }: { r: Resultado }) {
       </div>
 
       {/* Desempenho por matéria */}
-      <div className="card p-5">
+      <div className="card p-4 sm:p-5">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
           Desempenho por matéria
         </h2>
@@ -505,7 +505,7 @@ function ResultadoView({ r }: { r: Resultado }) {
 
       {/* Autópsia do Erro — resumo das causas classificadas */}
       {erradas.length > 0 && (
-        <div className="card p-5">
+        <div className="card p-4 sm:p-5">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
             Autópsia do erro
           </h2>
@@ -550,10 +550,10 @@ function ResultadoView({ r }: { r: Resultado }) {
           Revisão — gabarito
         </h2>
         {questoes.map((q) => (
-          <details key={q.questaoId} id={`q-${q.questaoId}`} className="card p-4">
-            <summary className="cursor-pointer text-sm">
+          <details key={q.questaoId} id={`q-${q.questaoId}`} className="card scroll-mt-24 p-3 sm:p-4">
+            <summary className="min-h-11 cursor-pointer text-sm leading-relaxed">
               <span
-                className={`mr-2 chip ${
+                className={`mb-1 mr-2 inline-flex chip ${
                   q.correta
                     ? "border-emerald-200 text-emerald-700"
                     : "border-red-200 text-red-600"
@@ -568,17 +568,17 @@ function ResultadoView({ r }: { r: Resultado }) {
               )}
               <span className="text-gray-700">{q.enunciado.slice(0, 100)}…</span>
             </summary>
-            <div className="mt-3 space-y-1.5 text-xs">
+            <div className="mt-3 space-y-2 text-sm leading-relaxed sm:text-xs">
               {q.alternativas.map((alt) => (
                 <p
                   key={alt.letra}
-                  className={
+                  className={`break-words ${
                     alt.letra === q.gabarito
                       ? "text-emerald-700"
                       : alt.letra === q.resposta
                         ? "text-red-600"
                         : "text-gray-600"
-                  }
+                  }`}
                 >
                   <strong>{alt.letra})</strong> {alt.texto}
                   {alt.letra === q.gabarito && "  ← gabarito"}
@@ -606,7 +606,7 @@ function ResultadoView({ r }: { r: Resultado }) {
         ))}
       </div>
 
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
         <Link href="/app/simulados/novo" className="btn-primary">
           Novo simulado
         </Link>
@@ -859,7 +859,7 @@ function ResolucaoEstudo({
   if (!resolucao?.conteudo?.resumo) {
     return (
       <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3">
-        <p className="min-w-52 flex-1 text-sm text-gray-700">
+        <p className="min-w-0 flex-1 text-sm leading-relaxed text-gray-700">
           <strong className="text-gray-900">
             Resolução comentada + direção de estudo:
           </strong>{" "}

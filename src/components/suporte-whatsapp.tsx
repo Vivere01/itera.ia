@@ -43,12 +43,12 @@ export function SuporteWhatsAppItem() {
       rel="noopener noreferrer"
       aria-label="Suporte pelo WhatsApp"
       title="Suporte pelo WhatsApp"
-      className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-gray-600 transition hover:bg-gray-100 hover:text-gray-900"
+      className="flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-sm text-gray-600 transition hover:bg-gray-100 hover:text-gray-900 lg:min-h-0"
     >
       <span className="flex w-4 justify-center text-[#1eb856]">
         <IconeTelefone />
       </span>
-      <span className="hidden sm:inline">Suporte</span>
+      <span>Suporte</span>
     </a>
   );
 }

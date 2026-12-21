@@ -103,10 +103,10 @@ export default function CerebroPage() {
           </div>
         </div>
       ) : (
-        <div className="card overflow-x-auto p-4">
+        <div className="card overflow-x-auto p-2 sm:p-4">
           <svg
             viewBox={`0 0 ${W} ${H}`}
-            className="mx-auto h-auto w-full max-w-3xl"
+            className="mx-auto h-auto w-full min-w-[520px] max-w-3xl sm:min-w-0"
             role="img"
             aria-label="Mapa de aprendizado"
           >

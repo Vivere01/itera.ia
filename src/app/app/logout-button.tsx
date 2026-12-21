@@ -11,7 +11,7 @@ export function LogoutButton() {
         router.push("/");
         router.refresh();
       }}
-      className="rounded-lg px-3 py-2 text-left text-sm text-gray-600 transition hover:bg-gray-100 hover:text-red-600"
+      className="min-h-11 rounded-lg px-3 py-2 text-left text-sm text-gray-600 transition hover:bg-gray-100 hover:text-red-600 lg:w-full"
     >
       Sair
     </button>

@@ -59,9 +59,9 @@ async function Conteudo() {
             Cole o edital completo — a ITERA.IA detecta a <strong className="text-gray-900">banca</strong>,
             o <strong className="text-gray-900">tempo de prova</strong> e as <strong className="text-gray-900">matérias</strong> automaticamente.
           </p>
-          <div className="mt-5 flex flex-wrap gap-3">
-            <Link href="/app/concursos" className="btn-primary">Cadastrar concurso</Link>
-            <Link href="/app/banco" className="btn-ghost">Subir prova antiga</Link>
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+            <Link href="/app/concursos" className="btn-primary w-full sm:w-auto">Cadastrar concurso</Link>
+            <Link href="/app/banco" className="btn-ghost w-full sm:w-auto">Subir prova antiga</Link>
           </div>
         </div>
       ) : (
@@ -74,7 +74,7 @@ async function Conteudo() {
 
       {/* Último resultado */}
       {ultimoResultado.length > 0 && (
-        <div className="card flex flex-wrap items-center justify-between gap-4 p-5">
+        <div className="card flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
           <div>
             <p className="text-xs uppercase tracking-wide text-gray-500">Último simulado</p>
             <p className="mt-1 font-medium">{ultimoResultado[0].titulo}</p>

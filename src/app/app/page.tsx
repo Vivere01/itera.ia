@@ -84,7 +84,7 @@ async function Conteudo() {
               {Number(ultimoResultado[0].nota).toFixed(1)}
               <span className="text-sm text-gray-500">/100</span>
             </span>
-            <Link href="/app/cerebro" className="btn-ghost">Ver cérebro</Link>
+            <Link href="/app/cerebro" className="btn-ghost">Ver meu cérebro</Link>
           </div>
         </div>
       )}
@@ -128,7 +128,7 @@ async function Conteudo() {
       <div className="grid gap-3 sm:grid-cols-3">
         <QuickAction href="/app/simulados/novo" titulo="Novo simulado" subtitulo="Gere em segundos" />
         <QuickAction href="/app/banco" titulo="Banco de questões" subtitulo="Suba provas antigas" />
-        <QuickAction href="/app/cerebro" titulo="Cérebro Graft" subtitulo="Veja seu aprendizado" />
+        <QuickAction href="/app/cerebro" titulo="Seu Cérebro" subtitulo="Veja seu aprendizado" />
       </div>
     </div>
   );

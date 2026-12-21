@@ -3,7 +3,7 @@ import { exigirSessao } from "@/lib/auth";
 import { query } from "@/lib/db";
 
 /**
- * GET /api/cerebro → dados do "Cérebro Graft" do usuário:
+ * GET /api/cerebro → dados do "Seu Cérebro" do usuário:
  * nós = matérias, sinapses = desempenho/progresso entre elas.
  */
 export async function GET() {

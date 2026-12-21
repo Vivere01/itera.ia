@@ -611,7 +611,7 @@ function ResultadoView({ r }: { r: Resultado }) {
           Novo simulado
         </Link>
         <Link href="/app/cerebro" className="btn-ghost">
-          Ver Cérebro Graft
+          Ver meu cérebro
         </Link>
         <Link href="/app/simulados" className="btn-ghost">
           Voltar

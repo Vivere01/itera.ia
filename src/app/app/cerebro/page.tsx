@@ -73,7 +73,7 @@ export default function CerebroPage() {
     <div className="space-y-6 animate-fade-up">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Cérebro Graft</h1>
+          <h1 className="text-2xl font-bold">Seu Cérebro</h1>
           <p className="mt-1 text-sm text-gray-500">
             Cada nó é uma matéria; as sinapses mostram o que seu cérebro já
             conectou.

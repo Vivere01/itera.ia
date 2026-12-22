@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { query, rawQuery } from "@/lib/db";
+import { rawQuery } from "@/lib/db";
 import {
   RESULTADOS_QUIZ,
   concursoProvAlvoValido,
@@ -10,20 +10,19 @@ import {
   textoCampanha,
   SITUACOES_QUIZ,
 } from "@/lib/quiz";
-import { enviarEmailDiagnosticoQuiz } from "@/lib/email-quiz";
 import { titleCaseNome } from "@/lib/nome";
 
 /**
  * POST /api/quiz/lead — captura o lead do quiz de campanha (/quiz).
  *
  * Recalcula o diagnóstico no servidor a partir das respostas brutas
- * (nunca confia no placar do cliente), grava em `leads_quiz` (upsert
- * por e-mail), manda o diagnóstico por e-mail (Resend, no-op sem
- * chave) e devolve o diagnóstico para a tela de resultado.
+ * (nunca confia no placar do cliente) e grava em `leads_quiz` com
+ * upsert pelo WhatsApp normalizado. Nenhum e-mail é enviado por este
+ * endpoint; o diagnóstico é entregue na própria tela.
  *
  * Rota pública de campanha: NÃO exige sessão nem plano (exceção no
  * proxy.ts). Body:
- * { nome, email, whatsapp, concursoAlvo, dificuldade, tentativas,
+ * { nome, whatsapp, concursoAlvo, dificuldade, tentativas,
  *   respostas, utm_source?, utm_medium?, utm_campaign?, utm_content?,
  *   utm_term?, fbclid?, consentimento }
  */
@@ -47,7 +46,6 @@ export async function POST(req: NextRequest) {
   }
 
   const nome = String(body.nome ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
-  const email = String(body.email ?? "").trim().toLowerCase().slice(0, 254);
   const whatsappBruto = String(body.whatsapp ?? "").trim().slice(0, 40);
   const celular = normalizarCelularBrasil(whatsappBruto);
   const concursoAlvo = concursoProvAlvoValido(body.concursoAlvo);
@@ -55,9 +53,6 @@ export async function POST(req: NextRequest) {
 
   if (!nome || nome.split(" ").filter(Boolean).length < 1) {
     return NextResponse.json({ erro: "Informe seu nome." }, { status: 400 });
-  }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return NextResponse.json({ erro: "E-mail inválido." }, { status: 400 });
   }
   if (!whatsappBruto) {
     return NextResponse.json({ erro: "Informe seu WhatsApp." }, { status: 400 });
@@ -126,40 +121,65 @@ export async function POST(req: NextRequest) {
 
   try {
     await rawQuery(
-      `INSERT INTO leads_quiz
+      `WITH dados AS (
+         SELECT
+           $1::text AS nome,
+           $2::text AS whatsapp,
+           $3::text AS celular_normalizado,
+           $4::text AS concurso_alvo,
+           $5::text AS dificuldade,
+           $6::text AS tentativas,
+           $7::text AS causa_dominante,
+           $8::text AS causa_secundaria,
+           $9::jsonb AS placar,
+           $10::jsonb AS respostas,
+           $11::text AS utm_source,
+           $12::text AS utm_medium,
+           $13::text AS utm_campaign,
+           $14::text AS utm_content,
+           $15::text AS utm_term,
+           $16::text AS fbclid
+       ), atualizado AS (
+         UPDATE leads_quiz l
+         SET nome = d.nome,
+             whatsapp = d.whatsapp,
+             perfil = '',
+             grupo_concurso = '',
+             concurso_alvo = d.concurso_alvo,
+             dificuldade = d.dificuldade,
+             tentativas = d.tentativas,
+             causa_dominante = d.causa_dominante,
+             causa_secundaria = d.causa_secundaria,
+             placar = d.placar,
+             respostas = d.respostas,
+             utm_source = d.utm_source,
+             utm_medium = d.utm_medium,
+             utm_campaign = d.utm_campaign,
+             utm_content = d.utm_content,
+             utm_term = d.utm_term,
+             fbclid = d.fbclid,
+             consentimento = true,
+             atualizado_em = now()
+         FROM dados d
+         WHERE l.celular_normalizado = d.celular_normalizado
+         RETURNING l.id
+       )
+       INSERT INTO leads_quiz
          (nome, email, whatsapp, celular_normalizado, perfil, grupo_concurso,
           concurso_alvo, dificuldade, tentativas,
           causa_dominante, causa_secundaria, placar, respostas, consentimento,
           utm_source, utm_medium, utm_campaign, utm_content, utm_term, fbclid)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13::jsonb,$14,$15,$16,$17,$18,$19,$20)
-       ON CONFLICT (lower(email)) DO UPDATE SET
-         nome = EXCLUDED.nome,
-         whatsapp = EXCLUDED.whatsapp,
-         celular_normalizado = EXCLUDED.celular_normalizado,
-         perfil = EXCLUDED.perfil,
-         grupo_concurso = EXCLUDED.grupo_concurso,
-         concurso_alvo = EXCLUDED.concurso_alvo,
-         dificuldade = EXCLUDED.dificuldade,
-         tentativas = EXCLUDED.tentativas,
-         causa_dominante = EXCLUDED.causa_dominante,
-         causa_secundaria = EXCLUDED.causa_secundaria,
-         placar = EXCLUDED.placar,
-         respostas = EXCLUDED.respostas,
-         utm_source = EXCLUDED.utm_source,
-         utm_medium = EXCLUDED.utm_medium,
-         utm_campaign = EXCLUDED.utm_campaign,
-         utm_content = EXCLUDED.utm_content,
-         utm_term = EXCLUDED.utm_term,
-         fbclid = EXCLUDED.fbclid,
-         consentimento = EXCLUDED.consentimento,
-         atualizado_em = now()`,
+       SELECT
+         d.nome, NULL, d.whatsapp, d.celular_normalizado, '', '',
+         d.concurso_alvo, d.dificuldade, d.tentativas,
+         d.causa_dominante, d.causa_secundaria, d.placar, d.respostas, true,
+         d.utm_source, d.utm_medium, d.utm_campaign, d.utm_content, d.utm_term, d.fbclid
+       FROM dados d
+       WHERE NOT EXISTS (SELECT 1 FROM atualizado)`,
       [
         nome,
-        email,
         whatsappBruto,
         celular,
-        "",
-        "",
         concursoAlvo,
         body.dificuldade as string,
         body.tentativas as string,
@@ -167,7 +187,6 @@ export async function POST(req: NextRequest) {
         diagnostico.secundario,
         JSON.stringify(diagnostico.placar),
         JSON.stringify(respostas),
-        true,
         utm.utm_source,
         utm.utm_medium,
         utm.utm_campaign,
@@ -183,18 +202,6 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     );
   }
-
-  // Diagnóstico por e-mail (não bloqueia a tela se falhar/sem chave).
-  const origem = new URL(req.url).origin;
-  void enviarEmailDiagnosticoQuiz({
-    nome,
-    email,
-    tituloCausa: resultado.titulo,
-    textoCausa: resultado.texto,
-    proximoPasso: resultado.proximoPasso,
-    origem,
-    dashboardUrl: `${origem}/cadastro`,
-  }).catch(() => undefined);
 
   return NextResponse.json({
     ok: true,

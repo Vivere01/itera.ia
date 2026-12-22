@@ -160,12 +160,13 @@ CREATE INDEX IF NOT EXISTS idx_email_tokens_hash ON email_tokens(token_hash, tip
 CREATE INDEX IF NOT EXISTS idx_email_tokens_user ON email_tokens(user_id, tipo, criado_em DESC);
 
 -- Leads do quiz de campanha (/quiz, tráfego Meta Ads) — captura fora do
--- produto: nome/e-mail/WhatsApp + diagnóstico (autópsia) + UTMs.
+-- produto: nome/WhatsApp + diagnóstico (autópsia) + UTMs.
+-- O e-mail é legado de formulários antigos e não é mais coletado.
 -- Não cria conta: só vira usuário se a pessoa se cadastrar depois.
 CREATE TABLE IF NOT EXISTS leads_quiz (
   id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   nome              text NOT NULL,
-  email             text NOT NULL,
+  email             text,
   whatsapp          text,
   celular_normalizado text,
   perfil            text NOT NULL DEFAULT '',
@@ -185,7 +186,23 @@ CREATE TABLE IF NOT EXISTS leads_quiz (
   criado_em         timestamptz NOT NULL DEFAULT now(),
   atualizado_em     timestamptz NOT NULL DEFAULT now()
 );
-CREATE UNIQUE INDEX IF NOT EXISTS idx_leads_quiz_email ON leads_quiz (lower(email));
+-- O WhatsApp normalizado é a chave atual do lead. E-mails antigos ficam
+-- apenas como compatibilidade e não participam mais da captura/upsert.
+ALTER TABLE leads_quiz ALTER COLUMN email DROP NOT NULL;
+DELETE FROM leads_quiz a
+USING leads_quiz b
+WHERE a.celular_normalizado IS NOT NULL
+  AND a.celular_normalizado <> ''
+  AND a.celular_normalizado = b.celular_normalizado
+  AND a.id <> b.id
+  AND (a.atualizado_em, a.id) < (b.atualizado_em, b.id);
+DROP INDEX IF EXISTS idx_leads_quiz_email;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_leads_quiz_email_legado
+  ON leads_quiz (lower(email))
+  WHERE email IS NOT NULL AND email <> '';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_leads_quiz_celular
+  ON leads_quiz (celular_normalizado)
+  WHERE celular_normalizado IS NOT NULL AND celular_normalizado <> '';
 CREATE INDEX IF NOT EXISTS idx_leads_quiz_criado ON leads_quiz (criado_em DESC);
 CREATE INDEX IF NOT EXISTS idx_leads_quiz_causa ON leads_quiz (causa_dominante);
 

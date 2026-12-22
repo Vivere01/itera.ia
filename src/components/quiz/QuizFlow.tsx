@@ -27,7 +27,7 @@ import {
  *
  * Fluxo: concurso/prova alvo → dificuldade → tentativas → 4 situações
  * de erro → resultado com a causa dominante (preview) → captura de
- * nome/WhatsApp/e-mail → CTAs finais (WhatsApp Fundador | Criar conta).
+ * nome/WhatsApp → CTAs finais (WhatsApp Fundador | Criar conta).
  */
 
 /** Etapas: 0 alvo, 1 dificuldade, 2 tentativas, 3..6 situações, 7 resultado, 8 captura */
@@ -62,7 +62,6 @@ export default function QuizPage() {
   const [respostas, setRespostas] = useState<Record<string, string>>({});
 
   const [nome, setNome] = useState("");
-  const [email, setEmail] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const [consentimento, setConsentimento] = useState(false);
   const [enviando, setEnviando] = useState(false);
@@ -143,7 +142,6 @@ export default function QuizPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           nome: nome.trim(),
-          email: email.trim().toLowerCase(),
           whatsapp: whatsapp.trim(),
           concursoAlvo: concursoAlvo.trim(),
           dificuldade,
@@ -168,11 +166,6 @@ export default function QuizPage() {
           ? json.nome.split(" ")[0]
           : nome.trim().split(" ")[0] ?? ""
       );
-      try {
-        window.sessionStorage.setItem("quiz-email", email.trim().toLowerCase());
-      } catch {
-        // sem sessionStorage — segue sem atribuição reforçada
-      }
       setCapturado(true);
     } catch (err) {
       setErro(
@@ -230,8 +223,8 @@ export default function QuizPage() {
               {diagnosticoPreview
                 ? `${RESULTADOS_QUIZ[diagnosticoPreview.dominante].titulo} para ${concursoAlvo.trim()}. `
                 : ""}
-              Enviamos a leitura completa para{" "}
-              <strong className="text-gray-900">{email}</strong>. Dentro da
+              Enviamos a leitura completa para o seu WhatsApp{" "}
+              <strong className="text-gray-900">{whatsapp}</strong>. Dentro da
               plataforma, cada simulado seu passa pela mesma autópsia —
               questão a questão.
             </p>
@@ -241,7 +234,6 @@ export default function QuizPage() {
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() =>
-                  diagnosticoPreview &&
                   diagnosticoPreview && trackQuizFundadorWhatsApp(diagnosticoPreview.dominante)
                 }
                 className="inline-flex w-full items-center justify-center rounded-xl bg-[#25D366] px-5 py-3.5 text-base font-semibold text-white shadow-[0_10px_30px_rgba(37,211,102,0.35)] transition hover:bg-[#1eb856]"
@@ -429,7 +421,7 @@ export default function QuizPage() {
             </p>
             <p className="mt-4 text-sm text-gray-600">
               Quer receber o plano completo — com o passo a passo para
-              atacar essa causa — no seu e-mail?
+              atacar essa causa — no seu WhatsApp?
             </p>
           </>
         ) : null}
@@ -460,21 +452,6 @@ export default function QuizPage() {
                   />
                 </div>
                 <div>
-                  <label htmlFor="quiz-email" className="label">
-                    E-mail
-                  </label>
-                  <input
-                    id="quiz-email"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="voce@exemplo.com.br"
-                    autoComplete="email"
-                    className={INPUT}
-                  />
-                </div>
-                <div>
                   <label htmlFor="quiz-whatsapp" className="label">
                     WhatsApp
                   </label>
@@ -498,7 +475,7 @@ export default function QuizPage() {
                   />
                   <span>
                     Autorizo a ITERA.IA a enviar meu diagnóstico e conteúdos
-                    sobre concursos para o meu e-mail e WhatsApp. Posso sair a
+                    sobre concursos para o meu WhatsApp. Posso sair a
                     qualquer momento.
                   </span>
                 </label>

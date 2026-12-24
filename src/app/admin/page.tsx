@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { exigirSessao } from "@/lib/auth";
-import { query, queryOne } from "@/lib/db";
+import { rawQuery } from "@/lib/db";
 import { ehAdmin } from "@/lib/admin";
 
 export const metadata: Metadata = {
@@ -78,67 +78,74 @@ async function AdminConteudo({
   const dias = periodo === "7d" ? 7 : periodo === "90d" ? 90 : periodo === "30d" ? 30 : null;
   const busca = (sp.q ?? "").trim().slice(0, 120).toLowerCase();
 
-  const filtroUso = dias
-    ? `criado_em >= now() - interval '${dias} days'`
-    : "true";
-  const filtroSimulados = dias
-    ? `s.criado_em >= now() - interval '${dias} days'`
-    : "true";
+  const diasParam = dias ?? 0;
+  const buscaParam = busca ? `%${busca}%` : "";
 
-  const [resumo, porEndpoint, porUsuario, ultimosUsos, simuladosRecentes] =
+  const [resumoRows, porEndpoint, porUsuario, ultimosUsos, simuladosRecentes] =
     await Promise.all([
-      queryOne<any>`
-        SELECT
-          (SELECT count(*)::int FROM users) AS total_usuarios,
-          (SELECT count(*)::int FROM users WHERE plano = 'pro') AS usuarios_pro,
-          (SELECT count(*)::int FROM simulados s WHERE ${filtroSimulados}) AS simulados_periodo
-      `,
-      query<any>`
-        SELECT endpoint,
-               count(*)::int AS chamadas,
-               coalesce(sum(tokens_entrada),0)::bigint AS tokens_entrada,
-               coalesce(sum(tokens_saida),0)::bigint AS tokens_saida,
-               coalesce(sum(tokens_total),0)::bigint AS tokens_total,
-               coalesce(sum(custo_usd),0)::float AS custo_usd,
-               sum(CASE WHEN sucesso THEN 1 ELSE 0 END)::int AS sucessos
-        FROM ia_uso
-        WHERE ${filtroUso}
-        GROUP BY endpoint
-        ORDER BY custo_usd DESC`,
-      query<any>`
-        SELECT u.id, u.email, u.nome, u.plano, u.assinatura_status,
-               u.criado_em::text AS criado_em,
-               (SELECT count(*)::int FROM questoes q WHERE q.user_id = u.id) AS questoes,
-               (SELECT count(*)::int FROM simulados s WHERE s.user_id = u.id) AS simulados,
-               (SELECT count(*)::int FROM tentativas t WHERE t.user_id = u.id) AS tentativas,
-               (SELECT count(*)::int FROM ia_uso iu WHERE iu.user_id = u.id AND ${filtroUso}) AS chamadas_ia,
-               (SELECT coalesce(sum(iu.tokens_total),0)::bigint FROM ia_uso iu WHERE iu.user_id = u.id AND ${filtroUso}) AS tokens_total,
-               (SELECT coalesce(sum(iu.custo_usd),0)::float FROM ia_uso iu WHERE iu.user_id = u.id AND ${filtroUso}) AS custo_usd
-        FROM users u
-        WHERE (${busca} = '' OR lower(u.email) LIKE '%' || ${busca} || '%' OR lower(coalesce(u.nome,'')) LIKE '%' || ${busca} || '%')
-        ORDER BY custo_usd DESC, u.criado_em DESC
-        LIMIT 200`,
-      query<any>`
-        SELECT iu.criado_em::text AS criado_em, iu.endpoint, iu.modelo, iu.materia,
-               iu.tokens_entrada, iu.tokens_saida, iu.tokens_total, iu.custo_usd::float AS custo_usd,
-               iu.sucesso, iu.cache_hit, u.email AS usuario_email
-        FROM ia_uso iu
-        LEFT JOIN users u ON u.id = iu.user_id
-        WHERE ${filtroUso}
-        ORDER BY iu.criado_em DESC
-        LIMIT 30`,
-      query<any>`
-        SELECT s.id, s.titulo, s.tempo_min, s.status, s.criado_em::text AS criado_em,
-               u.email AS usuario_email,
-               count(sq.questao_id)::int AS qtd_questoes
-        FROM simulados s
-        JOIN users u ON u.id = s.user_id
-        LEFT JOIN simulado_questoes sq ON sq.simulado_id = s.id
-        WHERE ${filtroSimulados}
-        GROUP BY s.id, u.email
-        ORDER BY s.criado_em DESC
-        LIMIT 30`,
+      rawQuery<any>(
+        `SELECT
+           (SELECT count(*)::int FROM users) AS total_usuarios,
+           (SELECT count(*)::int FROM users WHERE plano = 'pro') AS usuarios_pro,
+           (SELECT count(*)::int FROM simulados s
+             WHERE ($1::int = 0 OR s.criado_em >= now() - ($1::int * interval '1 day'))) AS simulados_periodo`,
+        [diasParam]
+      ),
+      rawQuery<any>(
+        `SELECT endpoint,
+                count(*)::int AS chamadas,
+                coalesce(sum(tokens_entrada),0)::bigint AS tokens_entrada,
+                coalesce(sum(tokens_saida),0)::bigint AS tokens_saida,
+                coalesce(sum(tokens_total),0)::bigint AS tokens_total,
+                coalesce(sum(custo_usd),0)::float AS custo_usd,
+                sum(CASE WHEN sucesso THEN 1 ELSE 0 END)::int AS sucessos
+         FROM ia_uso
+         WHERE ($1::int = 0 OR criado_em >= now() - ($1::int * interval '1 day'))
+         GROUP BY endpoint
+         ORDER BY custo_usd DESC`,
+        [diasParam]
+      ),
+      rawQuery<any>(
+        `SELECT u.id, u.email, u.nome, u.plano, u.assinatura_status,
+                u.criado_em::text AS criado_em,
+                (SELECT count(*)::int FROM questoes q WHERE q.user_id = u.id) AS questoes,
+                (SELECT count(*)::int FROM simulados s WHERE s.user_id = u.id) AS simulados,
+                (SELECT count(*)::int FROM tentativas t WHERE t.user_id = u.id) AS tentativas,
+                (SELECT count(*)::int FROM ia_uso iu WHERE iu.user_id = u.id AND ($1::int = 0 OR iu.criado_em >= now() - ($1::int * interval '1 day'))) AS chamadas_ia,
+                (SELECT coalesce(sum(iu.tokens_total),0)::bigint FROM ia_uso iu WHERE iu.user_id = u.id AND ($1::int = 0 OR iu.criado_em >= now() - ($1::int * interval '1 day'))) AS tokens_total,
+                (SELECT coalesce(sum(iu.custo_usd),0)::float FROM ia_uso iu WHERE iu.user_id = u.id AND ($1::int = 0 OR iu.criado_em >= now() - ($1::int * interval '1 day'))) AS custo_usd
+         FROM users u
+         WHERE ($2 = '' OR lower(u.email) LIKE $2 OR lower(coalesce(u.nome,'')) LIKE $2)
+         ORDER BY custo_usd DESC, u.criado_em DESC
+         LIMIT 200`,
+        [diasParam, buscaParam]
+      ),
+      rawQuery<any>(
+        `SELECT iu.criado_em::text AS criado_em, iu.endpoint, iu.modelo, iu.materia,
+                iu.tokens_entrada, iu.tokens_saida, iu.tokens_total, iu.custo_usd::float AS custo_usd,
+                iu.sucesso, iu.cache_hit, u.email AS usuario_email
+         FROM ia_uso iu
+         LEFT JOIN users u ON u.id = iu.user_id
+         WHERE ($1::int = 0 OR iu.criado_em >= now() - ($1::int * interval '1 day'))
+         ORDER BY iu.criado_em DESC
+         LIMIT 30`,
+        [diasParam]
+      ),
+      rawQuery<any>(
+        `SELECT s.id, s.titulo, s.tempo_min, s.status, s.criado_em::text AS criado_em,
+                u.email AS usuario_email,
+                count(sq.questao_id)::int AS qtd_questoes
+         FROM simulados s
+         JOIN users u ON u.id = s.user_id
+         LEFT JOIN simulado_questoes sq ON sq.simulado_id = s.id
+         WHERE ($1::int = 0 OR s.criado_em >= now() - ($1::int * interval '1 day'))
+         GROUP BY s.id, u.email
+         ORDER BY s.criado_em DESC
+         LIMIT 30`,
+        [diasParam]
+      ),
     ]);
+  const resumo = resumoRows[0];
 
   const totalUsuarios = inteiro(resumo?.total_usuarios);
   const usuariosPro = inteiro(resumo?.usuarios_pro);

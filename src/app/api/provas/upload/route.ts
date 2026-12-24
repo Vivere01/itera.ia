@@ -21,6 +21,11 @@ import { parseProva, classificarMateria } from "@/lib/prova";
  *
  * Classificação automática por matéria via palavras-chave quando
  * `materia` não é informada. Ver `src/lib/prova.ts`.
+ *
+ * Formatos suportados: múltipla escolha (A-E, A-D, com/sem gabarito) e
+ * certo/errado C/E ou V/F (CEBRASPE/CESPE). Sem gabarito no arquivo, a
+ * questão é importada com placeholder "X" e precisa do gabarito real
+ * para correção.
  */
 
 export async function POST(req: NextRequest) {
@@ -51,7 +56,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         erro:
-          "Nenhuma questão reconhecida. Formato esperado: 'QUESTÃO 1', alternativas 'A) ... B) ...' e 'Gabarito: C'.",
+          "Nenhuma questão reconhecida. Suportamos múltipla escolha A–E/A–D e Certo/Errado (C/E ou V/F), com enunciado e alternativas/gabarito quando disponíveis.",
       },
       { status: 422 }
     );
@@ -78,7 +83,7 @@ export async function POST(req: NextRequest) {
 
     await query`
       INSERT INTO questoes
-        (user_id, concurso_id, materia, enunciado, alt_a, alt_b, alt_c, alt_d, alt_e, gabarito, fonte)
+        (user_id, concurso_id, materia, enunciado, alt_a, alt_b, alt_c, alt_d, alt_e, gabarito, formato, fonte)
       VALUES (
         ${sessao.userId},
         ${concursoId}::uuid,
@@ -89,7 +94,8 @@ export async function POST(req: NextRequest) {
         ${q.alternativas.C ?? null},
         ${q.alternativas.D ?? null},
         ${q.alternativas.E ?? null},
-        ${q.gabarito ?? "A"},
+        ${q.gabarito ?? "X"},
+        ${q.formato},
         ${fonte ? `${fonte} — Q${q.numero}` : `Q${q.numero}`}
       )`;
 

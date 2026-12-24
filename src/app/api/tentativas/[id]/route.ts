@@ -50,12 +50,13 @@ export async function GET(_req: NextRequest, { params }: Params) {
     alt_d: string | null;
     alt_e: string | null;
     gabarito: string;
+    formato: string | null;
     resposta: string | null;
     correta: boolean;
     tempo_segundos: number | null;
   }>`
     SELECT sq.ordem, q.id AS questao_id, q.materia, q.enunciado,
-           q.alt_a, q.alt_b, q.alt_c, q.alt_d, q.alt_e, q.gabarito,
+           q.alt_a, q.alt_b, q.alt_c, q.alt_d, q.alt_e, q.gabarito, q.formato,
            tr.resposta, tr.correta, tr.tempo_segundos
     FROM simulado_questoes sq
     JOIN questoes q ON q.id = sq.questao_id
@@ -127,6 +128,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
         ...(q.alt_e ? [{ letra: "E", texto: q.alt_e }] : []),
       ],
       gabarito: q.gabarito,
+      formato: q.formato === "certo_errado" ? "certo_errado" : "multipla",
       resposta: q.resposta,
       correta: q.correta,
       tempoSegundos: q.tempo_segundos,

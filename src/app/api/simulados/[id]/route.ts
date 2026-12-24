@@ -48,10 +48,11 @@ export async function GET(_req: NextRequest, { params }: Params) {
     alt_c: string | null;
     alt_d: string | null;
     alt_e: string | null;
+    formato: string | null;
     fonte: string | null;
   }>`
     SELECT sq.ordem, q.id, q.materia, q.enunciado,
-           q.alt_a, q.alt_b, q.alt_c, q.alt_d, q.alt_e, q.fonte
+           q.alt_a, q.alt_b, q.alt_c, q.alt_d, q.alt_e, q.formato, q.fonte
     FROM simulado_questoes sq
     JOIN questoes q ON q.id = sq.questao_id
     WHERE sq.simulado_id = ${id}
@@ -72,6 +73,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
         ...(q.alt_d ? [{ letra: "D", texto: q.alt_d }] : []),
         ...(q.alt_e ? [{ letra: "E", texto: q.alt_e }] : []),
       ],
+      formato: q.formato === "certo_errado" ? "certo_errado" : "multipla",
       fonte: q.fonte,
     })),
   });
@@ -115,8 +117,8 @@ export async function POST(req: NextRequest, { params }: Params) {
   }
 
   // Gabarito real (só no servidor)
-  const gabaritos = await query<{ id: string; gabarito: string; materia: string }>`
-    SELECT q.id, q.gabarito, q.materia
+  const gabaritos = await query<{ id: string; gabarito: string; materia: string; formato: string }>`
+    SELECT q.id, q.gabarito, q.materia, q.formato
     FROM simulado_questoes sq
     JOIN questoes q ON q.id = sq.questao_id
     WHERE sq.simulado_id = ${id}`;
@@ -140,9 +142,11 @@ export async function POST(req: NextRequest, { params }: Params) {
   for (const g of gabaritos) {
     const respostaRaw = respostas[g.id];
     const resposta =
-      typeof respostaRaw === "string" ? respostaRaw.toUpperCase() : null;
-    const valida = !!resposta && ["A", "B", "C", "D", "E"].includes(resposta);
-    const correta = valida && resposta === g.gabarito;
+      typeof respostaRaw === "string" ? respostaRaw.trim().toUpperCase() : null;
+    const permitidas =
+      g.formato === "certo_errado" ? ["A", "B"] : ["A", "B", "C", "D", "E"];
+    const valida = !!resposta && permitidas.includes(resposta);
+    const correta = valida && g.gabarito !== "X" && resposta === g.gabarito;
 
     if (!valida) brancos++;
     else if (correta) acertos++;

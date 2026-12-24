@@ -41,6 +41,16 @@ CREATE TABLE IF NOT EXISTS materias (
 );
 CREATE INDEX IF NOT EXISTS idx_materias_concurso ON materias(concurso_id);
 
+-- Formato de resposta da questão: múltipla escolha A-E ou certo/errado C-E.
+-- No certo/errado, alt_a="Certo" e alt_b="Errado" por convenção.
+ALTER TABLE questoes ADD COLUMN IF NOT EXISTS formato text NOT NULL DEFAULT 'multipla';
+ALTER TABLE questoes DROP CONSTRAINT IF EXISTS questoes_gabarito_check;
+ALTER TABLE questoes ADD CONSTRAINT questoes_gabarito_check
+  CHECK (gabarito IN ('A','B','C','D','E','X'));
+ALTER TABLE questoes DROP CONSTRAINT IF EXISTS questoes_formato_check;
+ALTER TABLE questoes ADD CONSTRAINT questoes_formato_check
+  CHECK (formato IN ('multipla', 'certo_errado'));
+
 -- Banco de questões (upload de provas antigas + cadastro manual)
 CREATE TABLE IF NOT EXISTS questoes (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -53,7 +63,8 @@ CREATE TABLE IF NOT EXISTS questoes (
   alt_c       text,
   alt_d       text,
   alt_e       text,
-  gabarito    char(1) NOT NULL CHECK (gabarito IN ('A','B','C','D','E')),
+  gabarito    char(1) NOT NULL CHECK (gabarito IN ('A','B','C','D','E','X')),
+  formato     text NOT NULL DEFAULT 'multipla' CHECK (formato IN ('multipla', 'certo_errado')),
   comentario  text,
   fonte       text,               -- ex.: "TRT-SP 2022 - Q12"
   criado_em   timestamptz NOT NULL DEFAULT now()

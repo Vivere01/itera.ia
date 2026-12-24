@@ -46,6 +46,7 @@ export async function POST(req: NextRequest) {
     alt_d: string | null;
     alt_e: string | null;
     gabarito: string;
+    formato: string | null;
     resposta: string | null;
     correta: boolean;
     tempo_segundos: number | null;
@@ -53,7 +54,7 @@ export async function POST(req: NextRequest) {
     total: number;
   }>`
     SELECT q.materia, q.enunciado, q.alt_a, q.alt_b, q.alt_c, q.alt_d,
-           q.alt_e, q.gabarito, tr.resposta, tr.correta,
+           q.alt_e, q.gabarito, q.formato, tr.resposta, tr.correta,
            tr.tempo_segundos, s.tempo_min,
            (SELECT count(*) FROM simulado_questoes sq
              WHERE sq.simulado_id = s.id)::int AS total
@@ -127,8 +128,9 @@ Tempo gasto pelo aluno nesta questão: ${
       ? ` (tempo médio disponível por questão na prova: cerca de ${tempoPorQuestao} segundos)`
       : ""
   }
+Formato da questão: ${r.formato === "certo_errado" ? "Certo/Errado (A=Certo, B=Errado)" : "múltipla escolha"}
 Resposta do aluno: ${r.resposta ?? "(em branco)"}
-Gabarito: ${r.gabarito}
+Gabarito: ${r.gabarito === "X" ? "não informado no arquivo" : r.gabarito}
 
 Enunciado:
 ${r.enunciado}

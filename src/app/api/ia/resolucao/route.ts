@@ -68,6 +68,7 @@ export async function POST(req: NextRequest) {
     alt_d: string | null;
     alt_e: string | null;
     gabarito: string;
+    formato: string | null;
     resposta: string | null;
     correta: boolean;
     tempo_segundos: number | null;
@@ -75,7 +76,7 @@ export async function POST(req: NextRequest) {
     aut_sugestao: string | null;
   }>`
     SELECT q.materia, q.enunciado, q.alt_a, q.alt_b, q.alt_c, q.alt_d,
-           q.alt_e, q.gabarito, tr.resposta, tr.correta, tr.tempo_segundos,
+           q.alt_e, q.gabarito, q.formato, tr.resposta, tr.correta, tr.tempo_segundos,
            ae.categoria AS aut_categoria, ae.sugestao_ia AS aut_sugestao
     FROM tentativa_respostas tr
     JOIN tentativas t ON t.id = tr.tentativa_id
@@ -167,8 +168,9 @@ ${categoriaUsada ? `Causa classificada: ${AUTOPSIA_INFO[categoriaUsada].rotulo}.
 ${r.tempo_segundos !== null ? `Tempo que o aluno gastou nesta questão: ${r.tempo_segundos} segundos.` : ""}
 
 Matéria: ${r.materia}
+Formato da questão: ${r.formato === "certo_errado" ? "Certo/Errado (A=Certo, B=Errado)" : "múltipla escolha"}
 Resposta do aluno: ${r.resposta ?? "(em branco)"}
-Gabarito: ${r.gabarito}
+Gabarito: ${r.gabarito === "X" ? "não informado no arquivo" : r.gabarito}
 
 Enunciado:
 ${r.enunciado}

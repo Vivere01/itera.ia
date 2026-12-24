@@ -9,6 +9,8 @@ export type QuestaoLida = {
   enunciado: string;
   alternativas: Partial<Record<"A" | "B" | "C" | "D" | "E", string>>;
   gabarito: string | null;
+  /** Formato da banca: múltipla escolha A-E/A-D ou certo/errado C/E. */
+  formato: "multipla" | "certo_errado";
   /** Matéria da seção/cabeçalho da prova onde a questão está (se houver). */
   materia: string | null;
 };
@@ -109,13 +111,46 @@ function ehLinhaDePagina(t: string): boolean {
   return (
     ehCabecalho(t) ||
     /^\s*PROFISSIONAL\s+TRANSPETRO\b/i.test(t) ||
-    /^\s*\d{1,3}\s+PROFISSIONAL\s+TRANSPETRO\b/i.test(t)
+    /^\s*\d{1,3}\s+PROFISSIONAL\s+TRANSPETRO\b/i.test(t) ||
+    // Rodapé/marca repetida de sites de prova em PDF.
+    /www\.pciconcursos\.com\.br/i.test(t) ||
+    /^pcimarkpci\b/i.test(t) ||
+    /^\|\|\d+DPFAGENTE\d+_\d+_\d+N\d+\|\|/i.test(t) ||
+    /CESPE\s*[|–—-]\s*CEBRASPE/i.test(t)
   );
 }
 
 /** Linha de instrução do candidato ("01 - O candidato..."). */
 function ehInstrucao(l: string): boolean {
   return /^\s*\d{1,2}\s*[-–.]\s+\S/.test(l);
+}
+
+/** Instrução genérica de banca que não deve virar questão nem conteúdo. */
+function ehInstrucaoGeral(l: string): boolean {
+  const t = l.trim();
+  return (
+    /^(?:PROVA OBJETIVA|PROVA DISCURSIVA)\s*$/i.test(t) ||
+    /^(?:De acordo com o comando|Nos itens que avaliam|Para as devidas marcações|Em seguida, transcreva|Qualquer fragmento de texto|Na folha de texto definitivo|Ao domínio do conteúdo)/i.test(t) ||
+    /^Nesta prova, faça o que se pede/i.test(t)
+  );
+}
+
+function ehComandoJulgamento(l: string): boolean {
+  return /^(?:Julgue|Julgando|Considerando|Com referência|Com relação|A respeito|No que se refere|No que tange|Em relação|Sobre|Tendo em vista|Tendo o fragmento|Nas linhas|No texto|Depreende-se|Depreende|Infere-se|Verifique|Verifica-se|Considere|Considerando|Analise|Assinale|Marque)\b/i.test(l.trim());
+}
+
+const ALTERNATIVAS_QUIZ = ["A", "B", "C", "D", "E"] as const;
+
+function normalizarMarcadorResposta(valor: string): string | null {
+  const v = valor.trim().toUpperCase();
+  if (["C", "CERTO", "V", "VERDADEIRO"].includes(v)) return "A";
+  if (["E", "ERRADO", "F", "FALSO"].includes(v)) return "B";
+  if (/^[A-E]$/.test(v)) return v;
+  return null;
+}
+
+function ehInicioItemCertoErrado(l: string): boolean {
+  return /^\s*\d{1,3}\s+(?=[A-ZÀ-Úa-zà-ú0-9("“])/.test(l) && !ehInstrucao(l);
 }
 
 /**
@@ -197,20 +232,46 @@ export function parseProva(texto: string): QuestaoLida[] {
   // tabela com linhas em branco ("GABARITO\n1 C\n2 A").
   const mapaGabarito = new Map<string, string>();
   const blocoGabarito = texto.match(
-    /(?:^|\n)\s*GABARITO\s*:?([\s\S]{0,2000}?)(?=\n\s*(?:QUEST[ÃA]O\b)|$)/i
+    /(?:^|\n)\s*GABARITO\s*:?([\s\S]{0,12000}?)(?=\n\s*(?:QUEST[ÃA]O\b)|$)/i
   );
+  const lerGabaritoCru = (cru: string): string | null => normalizarMarcadorResposta(cru);
   if (blocoGabarito) {
-    const pares = blocoGabarito[1].matchAll(/(\d{1,3})\s*[-–.)]?\s*([A-E])\b/gi);
-    for (const p of pares) mapaGabarito.set(p[1], p[2].toUpperCase());
+    const bloco = blocoGabarito[1];
+    const pareceCE =
+      /\bCERTO\b|\bERRADO\b|campo designado com o código C/i.test(texto) ||
+      /\bC, caso julgue\b/i.test(texto);
+    const pares = bloco.matchAll(
+      /(\d{1,3})\s*[-–.)]?\s*(CERTO|ERRADO|VERDADEIRO|FALSO|[A-E])\b/gi
+    );
+    for (const p of pares) {
+      const token = p[2].trim().toUpperCase();
+      const g = pareceCE
+        ? lerGabaritoCru(token)
+        : /^[A-E]$/.test(token)
+          ? token
+          : null;
+      if (g) mapaGabarito.set(p[1], g);
+    }
   }
 
   // Linhas de chave fora do bloco: "QUESTÃO 36: C" / "36) C" / "36 C".
   // Precisam ser reconhecidas ANTES de virarem "nova questão".
   const RE_CHAVE =
-    /^\s*(?:QUEST[ÃA]O\s*)?(\d{1,3})(?:\s*[:\-–.)]\s*|\s+)([A-E])\s*$/i;
+    /^\s*(?:QUEST[ÃA]O\s*)?(\d{1,3})(?:\s*[:\-–.)]\s*|\s+)(CERTO|ERRADO|VERDADEIRO|FALSO|[A-E])\s*$/i;
+  const pareceCEGeral =
+    /\bCERTO\b|\bERRADO\b|campo designado com o código C/i.test(texto) ||
+    /\bC, caso julgue\b/i.test(texto);
   for (const l of linhas) {
     const m = l.match(RE_CHAVE);
-    if (m) mapaGabarito.set(m[1], m[2].toUpperCase());
+    if (m) {
+      const token = m[2].trim().toUpperCase();
+      const g = pareceCEGeral
+        ? lerGabaritoCru(token)
+        : /^[A-E]$/.test(token)
+          ? token
+          : null;
+      if (g) mapaGabarito.set(m[1], g);
+    }
   }
 
   const iniciaQuestao = (l: string): string | null => {
@@ -246,6 +307,12 @@ export function parseProva(texto: string): QuestaoLida[] {
   let quebrouFracao = false;
   /** Estamos dentro do bloco "GABARITO ..." no fim da prova. */
   let ignorandoGabarito = false;
+  /** Banca detectada: Certo/Errado quando houver instrução C/E ou comando de julgamento. */
+  let formatoAtual: "multipla" | "certo_errado" = "multipla";
+  let contextoAtual = "";
+  let contextoAnterior = "";
+  let contextoPendente = "";
+  let viuComando = false;
 
   for (let i = 0; i < linhas.length; i++) {
     const linha = linhas[i];
@@ -254,6 +321,9 @@ export function parseProva(texto: string): QuestaoLida[] {
     // "PROFISSIONAL TRANSPETRO...") — nunca é conteúdo da questão e,
     // como prosa, colava no fim da última alternativa da página.
     if (ehLinhaDePagina(linha)) continue;
+    if (ehInstrucaoGeral(linha)) continue;
+    // Fim da parte objetiva: a discursiva/rascunho não deve contaminar.
+    if (/^\s*PROVA DISCURSIVA\s*$/i.test(linha)) break;
 
     // Cabeçalho de seção ("LÍNGUA PORTUGUESA", "MATEMÁTICA",
     // "CONHECIMENTOS ESPECÍFICOS") entre questões: define a matéria
@@ -281,14 +351,59 @@ export function parseProva(texto: string): QuestaoLida[] {
     }
     const ehCabecalhoGabarito =
       /^\s*(?:GABARITO|RESPOSTAS?\s+OFICIAL)\b/i.test(linha) &&
-      !/^\s*(?:gabarito|resposta)\s*[:\-–]?\s*[A-E]\b/i.test(linha);
+      !/^\s*(?:gabarito|resposta)\s*[:\-–]?\s*(?:CERTO|ERRADO|VERDADEIRO|FALSO|[A-E])\b/i.test(linha);
     if (ehCabecalhoGabarito) {
       ignorandoGabarito = true;
       ultimaAlt = null;
       continue;
     }
 
+    // Formato Certo/Errado (CEBRASPE): instrução explícita C/E ou um
+    // comando de julgamento seguido de item numerado sem marcador.
+    // A detecção precisa vir antes do parser genérico, que trataria o
+    // próprio comando como enunciado da questão anterior.
+    const instrucaoCE =
+      /campo designado com o código C|julgue o item CERTO|C, caso julgue|marque[^\n]{0,80}\bCERTO\b[^\n]{0,80}\bERRADO\b/i.test(linha);
+    if (instrucaoCE) formatoAtual = "certo_errado";
+
+    const ehCE = formatoAtual === "certo_errado";
+    if (ehCE && ehComandoJulgamento(linha)) {
+      contextoPendente = contextoPendente
+        ? juntarLinha(contextoPendente, linha.trim())
+        : linha.trim();
+      viuComando = true;
+      continue;
+    }
+    if (ehCE && linha.trim() && /^(?:Logo que|Um agente|Cássio|Em um restaurante|As seguintes premissas|Um homem|Uma|Um)\b/.test(linha.trim()) && !ehInicioItemCertoErrado(linha)) {
+      // Novo fragmento/hipótese: vira contexto pendente para o próximo item.
+      contextoPendente = linha.trim();
+      viuComando = false;
+      continue;
+    }
+    if (ehCE && contextoPendente && linha.trim() && !ehInicioItemCertoErrado(linha) && !/^\s*\d{1,3}\s*[.)]?\s*$/.test(linha)) {
+      contextoPendente = juntarLinha(contextoPendente, linha.trim());
+      continue;
+    }
+
     let num = iniciaQuestao(linha);
+    let itemCE: string | null = null;
+    if (ehCE && ehInicioItemCertoErrado(linha)) {
+      const m = linha.match(/^\s*(\d{1,3})\s+/);
+      if (m) {
+        const candidato = m[1];
+        const esperado = questoes.length
+          ? String(Number(questoes[questoes.length - 1].numero) + 1)
+          : null;
+        const comecaMinuscula = /^\s*\d{1,3}\s+[a-zà-ú]/.test(linha);
+        if (
+          esperado === null ||
+          (candidato === esperado && (!comecaMinuscula || viuComando || contextoPendente))
+        ) {
+          itemCE = candidato;
+        }
+      }
+    }
+    if (itemCE) num = itemCE;
 
     // Linha numérica na página de índice ("1\n2\n3\n4\n5\n6\n" antes do
     // primeiro enunciado): sem enunciado à frente, é índice/rodapé —
@@ -344,27 +459,46 @@ export function parseProva(texto: string): QuestaoLida[] {
       }
     }
     if (num) {
+      const ehCEAtual = formatoAtual === "certo_errado";
+      if (ehCEAtual && contextoPendente) {
+        contextoAnterior = contextoAtual;
+        contextoAtual = contextoPendente;
+        contextoPendente = "";
+      }
       atual = {
         numero: num,
         enunciado: "",
-        alternativas: {},
+        alternativas: ehCEAtual ? { A: "Certo", B: "Errado" } : {},
         gabarito: null,
+        formato: formatoAtual,
         materia: secaoAtual,
       };
       questoes.push(atual);
       ultimaAlt = null;
       quebrouFracao = false;
-      const resto = linha.replace(/^\s*(?:QUEST[ÃA]O|Q)?\s*\d{1,3}\s*[).\-–:]?\s*/i, "");
-      if (resto.trim()) atual.enunciado = resto.trim();
+      const resto = ehCEAtual
+        ? linha.replace(/^\s*\d{1,3}\s+/, "")
+        : linha.replace(/^\s*(?:QUEST[ÃA]O|Q)?\s*\d{1,3}\s*[).\-–:]?\s*/i, "");
+      const prefixoContexto = ehCEAtual && contextoAtual ? `${contextoAtual}\n\n` : "";
+      atual.enunciado = resto.trim() ? `${prefixoContexto}${resto.trim()}` : prefixoContexto.trim();
       continue;
     }
 
     if (!atual) continue;
 
-    // Gabarito solto: "Gabarito: C" / "Resposta: C" (antes das alternativas)
-    const g = linha.match(/^\s*(?:gabarito|resposta)\s*[:\-–]?\s*([A-E])\b/i);
+    // Gabarito solto: "Gabarito: C" / "Resposta: Certo" (antes das alternativas)
+    const g = linha.match(
+      /^\s*(?:gabarito|resposta)\s*[:\-–]?\s*(CERTO|ERRADO|VERDADEIRO|FALSO|[A-E])\b/i
+    );
     if (g) {
-      atual.gabarito = g[1].toUpperCase();
+      const token = g[1].trim().toUpperCase();
+      const valor =
+        atual.formato === "certo_errado"
+          ? lerGabaritoCru(token)
+          : /^[A-E]$/.test(token)
+            ? token
+            : null;
+      if (valor) atual.gabarito = valor;
       continue;
     }
 
@@ -374,6 +508,18 @@ export function parseProva(texto: string): QuestaoLida[] {
     if (frac && ultimaAlt && /^\d+$/.test(atual.alternativas[ultimaAlt] ?? "")) {
       atual.alternativas[ultimaAlt] = `${atual.alternativas[ultimaAlt]}/${frac[1]}`;
       quebrouFracao = true;
+    }
+
+    // Formato Certo/Errado: uma nova linha numerada fora da sequência
+    // esperada costuma ser referência dentro do item ("(R.8)", "18 anos")
+    // ou continuação do enunciado — nunca uma alternativa.
+    if (atual.formato === "certo_errado") {
+      if (linha.trim()) {
+        atual.enunciado = atual.enunciado
+          ? juntarLinha(atual.enunciado, linha.trim())
+          : linha.trim();
+      }
+      continue;
     }
 
     // Alternativas "A) texto" / "(A) texto"
@@ -410,17 +556,31 @@ export function parseProva(texto: string): QuestaoLida[] {
   // Se PELO MENOS UMA questão tem gabarito, o arquivo tem chave e as
   // demais sem chave são itens de instrução ("11 - As questões...").
   const filtradas = questoes
-    .map((q) => ({
-      ...q,
-      gabarito: q.gabarito ?? mapaGabarito.get(q.numero) ?? null,
-      enunciado: corrigirHifen(q.enunciado.trim()),
-      alternativas: corrigirHifenAlternativas(q.alternativas),
-    }))
+    .map((q) => {
+      const gabaritoCru = q.gabarito ?? mapaGabarito.get(q.numero) ?? null;
+      const gabarito =
+        q.formato === "certo_errado"
+          ? gabaritoCru &&
+            (gabaritoCru === "A" || gabaritoCru === "B")
+            ? gabaritoCru
+            : null
+          : gabaritoCru && /^[A-E]$/.test(gabaritoCru)
+            ? gabaritoCru
+            : null;
+      return {
+        ...q,
+        gabarito,
+        enunciado: corrigirHifen(q.enunciado.trim()),
+        alternativas: corrigirHifenAlternativas(q.alternativas),
+      };
+    })
     .filter(
       (q) =>
         q.enunciado.length >= 10 &&
         !!q.alternativas.A &&
-        !!q.alternativas.B
+        !!q.alternativas.B &&
+        (q.formato === "certo_errado" ||
+          !ehInstrucaoGeral(q.enunciado))
     );
 
   // Arquivo TEM chave (a banca publicou o gabarito): as sem chave são

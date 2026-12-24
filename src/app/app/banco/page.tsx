@@ -7,6 +7,7 @@ type Questao = {
   materia: string;
   enunciado: string;
   gabarito: string;
+  formato?: "multipla" | "certo_errado";
   fonte: string | null;
 };
 
@@ -31,6 +32,7 @@ export default function BancoPage() {
     alt_d: "",
     alt_e: "",
     gabarito: "A",
+    formato: "multipla",
     fonte: "",
   });
 
@@ -148,7 +150,17 @@ export default function BancoPage() {
       return;
     }
     setMsg({ tipo: "ok", texto: "Questão cadastrada!" });
-    setForm({ ...form, enunciado: "", alt_a: "", alt_b: "", alt_c: "", alt_d: "", alt_e: "" });
+    setForm({
+      ...form,
+      enunciado: "",
+      alt_a: "",
+      alt_b: "",
+      alt_c: "",
+      alt_d: "",
+      alt_e: "",
+      gabarito: "A",
+      formato: "multipla",
+    });
     carregar();
   }
 
@@ -265,7 +277,7 @@ export default function BancoPage() {
           <textarea
             id="texto"
             className="input min-h-44 font-mono text-xs"
-            placeholder={"Cole aqui a prova, no formato:\n\nQUESTÃO 1\nEnunciado da questão...\nA) alternativa A\nB) alternativa B\nC) alternativa C\nD) alternativa D\nE) alternativa E\nGabarito: C"}
+            placeholder={"Cole aqui a prova objetiva (múltipla escolha A–E/A–D ou Certo/Errado C/E ou V/F), no formato:\n\nQUESTÃO 1\nEnunciado da questão...\nA) alternativa A\nB) alternativa B\nC) alternativa C\nD) alternativa D\nE) alternativa E\nGabarito: C\n\nOu itens Certo/Errado numerados, sem alternativas."}
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
             required
@@ -292,7 +304,7 @@ export default function BancoPage() {
 
         {manual && (
           <form onSubmit={salvarManual} className="mt-4 space-y-3 animate-fade-up">
-            <div className="grid gap-3 sm:grid-cols-[1fr_180px]">
+            <div className="grid gap-3 sm:grid-cols-[1fr_180px_180px]">
               <div>
                 <label className="label">Matéria</label>
                 <input
@@ -303,14 +315,37 @@ export default function BancoPage() {
                 />
               </div>
               <div>
+                <label className="label">Formato</label>
+                <select
+                  className="input"
+                  value={form.formato}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      formato: e.target.value,
+                      gabarito: e.target.value === "certo_errado" ? "A" : "A",
+                    })
+                  }
+                >
+                  <option value="multipla">Múltipla escolha A–E</option>
+                  <option value="certo_errado">Certo/Errado</option>
+                </select>
+              </div>
+              <div>
                 <label className="label">Gabarito</label>
                 <select
                   className="input"
                   value={form.gabarito}
                   onChange={(e) => setForm({ ...form, gabarito: e.target.value })}
                 >
-                  {["A", "B", "C", "D", "E"].map((l) => (
-                    <option key={l} value={l}>{l}</option>
+                  {(form.formato === "certo_errado" ? ["A", "B"] : ["A", "B", "C", "D", "E"]).map((l) => (
+                    <option key={l} value={l}>
+                      {form.formato === "certo_errado"
+                        ? l === "A"
+                          ? "A — Certo"
+                          : "B — Errado"
+                        : l}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -324,19 +359,26 @@ export default function BancoPage() {
                 required
               />
             </div>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {(["alt_a", "alt_b", "alt_c", "alt_d", "alt_e"] as const).map((campo, i) => (
-                <div key={campo}>
-                  <label className="label">Alternativa {String.fromCharCode(65 + i)}{i < 2 ? " *" : ""}</label>
-                  <input
-                    className="input"
-                    value={form[campo]}
-                    onChange={(e) => setForm({ ...form, [campo]: e.target.value })}
-                    required={i < 2}
-                  />
-                </div>
-              ))}
-            </div>
+            {form.formato === "certo_errado" ? (
+              <p className="rounded-lg bg-violet-50 px-3 py-2 text-xs leading-relaxed text-violet-700">
+                No formato Certo/Errado, A = Certo e B = Errado. Não é preciso
+                preencher alternativas.
+              </p>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {(["alt_a", "alt_b", "alt_c", "alt_d", "alt_e"] as const).map((campo, i) => (
+                  <div key={campo}>
+                    <label className="label">Alternativa {String.fromCharCode(65 + i)}{i < 2 ? " *" : ""}</label>
+                    <input
+                      className="input"
+                      value={form[campo]}
+                      onChange={(e) => setForm({ ...form, [campo]: e.target.value })}
+                      required={i < 2}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
             <button type="submit" className="btn-primary">Salvar questão</button>
           </form>
         )}
@@ -443,10 +485,22 @@ export default function BancoPage() {
                   {q.enunciado.slice(0, 110)}
                   {q.enunciado.length > 110 && "…"}
                 </summary>
-                <div className="mt-3 flex items-center gap-3 text-xs text-gray-600">
+                <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-gray-600">
                   <span className="chip border-emerald-200 text-emerald-700">
-                    Gabarito: {q.gabarito}
+                    Gabarito:{" "}
+                    {q.gabarito === "X"
+                      ? "não informado"
+                      : q.formato === "certo_errado"
+                        ? q.gabarito === "A"
+                          ? "A — Certo"
+                          : "B — Errado"
+                        : q.gabarito}
                   </span>
+                  {q.formato === "certo_errado" && (
+                    <span className="chip border-violet-200 bg-violet-50 text-violet-700">
+                      Certo/Errado
+                    </span>
+                  )}
                   {q.fonte && <span>{q.fonte}</span>}
                 </div>
               </details>

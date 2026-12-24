@@ -17,6 +17,7 @@ type QuestaoProva = {
   materia: string;
   enunciado: string;
   alternativas: Alternativa[];
+  formato?: "multipla" | "certo_errado";
   fonte: string | null;
 };
 type SimuladoInfo = {
@@ -48,6 +49,7 @@ type Resultado = {
     enunciado: string;
     alternativas: Alternativa[];
     gabarito: string;
+    formato?: "multipla" | "certo_errado";
     resposta: string | null;
     correta: boolean;
     tempoSegundos: number | null;
@@ -301,6 +303,11 @@ export default function ProvaPage() {
               );
             })}
           </div>
+          {q.formato === "certo_errado" && (
+            <p className="mt-3 rounded-md bg-violet-50 px-3 py-2 text-xs font-medium text-violet-700">
+              Formato Certo/Errado — A = Certo · B = Errado
+            </p>
+          )}
 
           {q.fonte && (
             <p className="mt-4 text-[11px] text-gray-600">Fonte: {q.fonte}</p>
@@ -566,9 +573,30 @@ function ResultadoView({ r }: { r: Resultado }) {
                   {rotuloCategoria(autopsias[q.questaoId])}
                 </span>
               )}
-              <span className="text-gray-700">{q.enunciado.slice(0, 100)}…</span>
+                  {q.formato === "certo_errado" ? (
+                    <>
+                      <span className="chip mr-2 border-violet-200 bg-violet-50 text-violet-700">
+                        Certo/Errado
+                      </span>
+                      <span className="text-gray-700">
+                        {q.enunciado.slice(0, 100)}…
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-gray-700">{q.enunciado.slice(0, 100)}…</span>
+                  )}
             </summary>
             <div className="mt-3 space-y-2 text-sm leading-relaxed sm:text-xs">
+              {q.formato === "certo_errado" && (
+                <p className="rounded-md bg-violet-50 px-2 py-1 text-[11px] font-medium text-violet-700">
+                  Formato Certo/Errado — A = Certo · B = Errado
+                </p>
+              )}
+              {q.gabarito === "X" && (
+                <p className="rounded-md bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-800">
+                  Gabarito não estava no arquivo importado.
+                </p>
+              )}
               {q.alternativas.map((alt) => (
                 <p
                   key={alt.letra}

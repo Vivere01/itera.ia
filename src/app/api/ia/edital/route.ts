@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { exigirSessao } from "@/lib/auth";
 import { gerarJson, iaDisponivel } from "@/lib/ia";
 import { analisarEditalHeuristico, type EditalInfo } from "@/lib/edital";
 
@@ -39,6 +40,7 @@ ${texto.slice(0, 12000)}
 """`;
 
 export async function POST(req: NextRequest) {
+  const sessao = await exigirSessao();
   let texto = "";
   try {
     const body = await req.json();
@@ -62,6 +64,7 @@ export async function POST(req: NextRequest) {
       system:
         "Você responde somente com JSON válido, sem comentários, sem markdown.",
       timeoutMs: 25_000,
+      uso: { endpoint: "edital", userId: sessao.userId },
     });
 
     if (resultado.ok) {

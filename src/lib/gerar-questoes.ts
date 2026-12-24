@@ -174,6 +174,10 @@ export async function gerarQuestoesNoEstilo(opts: {
   materia: string;
   qtd: number;
   exemplos: QuestaoExemplo[];
+  uso?: {
+    userId?: string | null;
+    simuladoId?: string | null;
+  };
 }): Promise<{ ok: true; questoes: QuestaoGerada[] } | { ok: false; motivo: string }> {
   const qtd = Math.max(1, Math.min(MAX_GERACAO, Math.round(opts.qtd)));
   if (opts.exemplos.length === 0) return { ok: false, motivo: "sem_exemplares" };
@@ -188,6 +192,12 @@ export async function gerarQuestoesNoEstilo(opts: {
       system:
         "Você responde somente com JSON válido, sem comentários, sem markdown.",
       timeoutMs: 60_000,
+      uso: {
+        endpoint: "geracao_questoes",
+        userId: opts.uso?.userId,
+        simuladoId: opts.uso?.simuladoId,
+        materia: opts.materia,
+      },
     }
   );
   if (!resultado.ok) return { ok: false, motivo: resultado.motivo };
@@ -206,6 +216,7 @@ export async function gerarEInserirQuestoes(opts: {
   materia: string;
   qtd: number;
   concursoId?: string | null;
+  simuladoId?: string | null;
 }): Promise<number> {
   const exemplos = await query<QuestaoExemplo>`
     SELECT enunciado, alt_a, alt_b, alt_c, alt_d, alt_e, gabarito, formato, fonte
@@ -218,6 +229,7 @@ export async function gerarEInserirQuestoes(opts: {
     materia: opts.materia,
     qtd: opts.qtd,
     exemplos,
+    uso: { userId: opts.userId, simuladoId: opts.simuladoId },
   });
   if (!geradas.ok) {
     if (geradas.motivo !== "indisponivel") {

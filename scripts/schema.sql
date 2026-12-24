@@ -15,6 +15,7 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS plano text NOT NULL DEFAULT 'free';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS assinatura_status text;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS assinatura_expira_em timestamptz;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS cancelar_no_fim boolean NOT NULL DEFAULT false;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin boolean NOT NULL DEFAULT false;
 
 -- Concursos alvo do usuário
 CREATE TABLE IF NOT EXISTS concursos (
@@ -223,3 +224,26 @@ ALTER TABLE leads_quiz ADD COLUMN IF NOT EXISTS concurso_alvo text NOT NULL DEFA
 ALTER TABLE leads_quiz ADD COLUMN IF NOT EXISTS dificuldade text NOT NULL DEFAULT '';
 ALTER TABLE leads_quiz ADD COLUMN IF NOT EXISTS tentativas text NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS idx_leads_quiz_concurso ON leads_quiz (concurso_alvo);
+
+-- Uso de IA por usuário (Admin /admin): uma linha por chamada ao provedor.
+-- Registra tokens de entrada/saída, modelo, endpoint, cache e custo estimado.
+CREATE TABLE IF NOT EXISTS ia_uso (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id           uuid REFERENCES users(id) ON DELETE SET NULL,
+  simulado_id       uuid REFERENCES simulados(id) ON DELETE SET NULL,
+  tentativa_id      uuid REFERENCES tentativas(id) ON DELETE SET NULL,
+  questao_id        uuid REFERENCES questoes(id) ON DELETE SET NULL,
+  endpoint          text NOT NULL CHECK (endpoint IN ('geracao_questoes', 'autopsia', 'resolucao', 'edital', 'outro')),
+  modelo            text,
+  tokens_entrada    integer NOT NULL DEFAULT 0 CHECK (tokens_entrada >= 0),
+  tokens_saida      integer NOT NULL DEFAULT 0 CHECK (tokens_saida >= 0),
+  tokens_total      integer NOT NULL DEFAULT 0 CHECK (tokens_total >= 0),
+  custo_usd         numeric(12, 6) NOT NULL DEFAULT 0,
+  cache_hit         boolean NOT NULL DEFAULT false,
+  sucesso           boolean NOT NULL DEFAULT true,
+  materia           text,
+  criado_em         timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_ia_uso_user_criado ON ia_uso (user_id, criado_em DESC);
+CREATE INDEX IF NOT EXISTS idx_ia_uso_criado ON ia_uso (criado_em DESC);
+CREATE INDEX IF NOT EXISTS idx_ia_uso_endpoint_criado ON ia_uso (endpoint, criado_em DESC);

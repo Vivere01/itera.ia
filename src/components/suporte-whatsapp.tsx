@@ -56,7 +56,7 @@ export function SuporteWhatsAppItem() {
 /** Botão flutuante — apenas fora do app (some dentro de /app/*). */
 function SuporteWhatsAppFlutuanteInner() {
   const pathname = usePathname();
-  if (pathname?.startsWith("/app") || pathname?.startsWith("/quiz")) return null;
+  if (pathname?.startsWith("/app") || pathname?.startsWith("/quiz") || pathname?.startsWith("/admin")) return null;
 
   return (
     <a

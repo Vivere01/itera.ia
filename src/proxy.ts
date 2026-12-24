@@ -13,6 +13,8 @@ import { queryOne } from "./lib/db";
  *    logout, checkout e webhook (este valida a assinatura sozinho);
  *  - todo o resto exige sessão válida;
  *  - `/app/perfil` é a tela de assinatura: exige sessão, mas não plano;
+ *  - `/admin` exige sessão + autorização administrativa (is_admin ou
+ *    ADMIN_EMAILS); não-admin volta para /app;
  *  - sem plano PRO → página vai para `/app/perfil` e API responde 402.
  *
  * A plataforma não tem plano grátis: quem não é PRO não entra no app.
@@ -44,6 +46,17 @@ export async function proxy(request: NextRequest) {
   // mandamos quem ainda não assinou — não pode redirecionar de volta).
   if (pathname === "/app/perfil") return NextResponse.next();
 
+  // Área administrativa: somente admins (banco is_admin ou ADMIN_EMAILS).
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+    const { emailsAdminPorEnv } = await import("./lib/admin");
+    const email = sessao.email.trim().toLowerCase();
+    if (emailsAdminPorEnv().includes(email)) return NextResponse.next();
+    const admin = await queryOne<{ is_admin: boolean }>`
+      SELECT is_admin FROM users WHERE id = ${sessao.userId}`;
+    if (admin?.is_admin) return NextResponse.next();
+    return NextResponse.redirect(new URL("/app", request.url));
+  }
+
   const usuario = await queryOne<{ plano: string }>`
     SELECT plano FROM users WHERE id = ${sessao.userId}`;
 
@@ -58,5 +71,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/app", "/app/:path*", "/api/:path*"],
+  matcher: ["/app", "/app/:path*", "/admin", "/admin/:path*", "/api/:path*"],
 };

@@ -146,6 +146,13 @@ Lembre: diagnóstico é probabilístico — escolha a causa MAIS provável com a
       system:
         "Você diagnostica a causa provável de erros em questões de concurso. Responde apenas JSON válido, sem markdown e sem comentários.",
       timeoutMs: 30_000,
+      uso: {
+        endpoint: "autopsia",
+        userId: sessao.userId,
+        tentativaId,
+        questaoId,
+        materia: r.materia,
+      },
     }
   );
 

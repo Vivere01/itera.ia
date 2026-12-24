@@ -185,6 +185,13 @@ Seja enxuto mas completo: nada de enrolação, português claro, frases curtas. 
       "Você é um tutor de concursos. Monta resoluções comentadas com conceito, macetes, direção de estudo e exercícios progressivos com gabarito correto. Responde apenas JSON válido, sem markdown e sem comentários.",
     timeoutMs: 90_000,
     maxOutputTokens: 4096,
+    uso: {
+      endpoint: "resolucao",
+      userId: sessao.userId,
+      tentativaId,
+      questaoId,
+      materia: r.materia,
+    },
   });
 
   const conteudo = gerado.ok ? normalizarResolucao(gerado.data) : null;

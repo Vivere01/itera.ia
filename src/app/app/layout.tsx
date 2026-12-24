@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { exigirSessao } from "@/lib/auth";
+import { ehAdmin } from "@/lib/admin";
 import { LogoutButton } from "./logout-button";
 import { SuporteWhatsAppItem } from "@/components/suporte-whatsapp";
 
@@ -56,6 +57,9 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
             </Link>
           ))}
           <SuporteWhatsAppItem />
+          <Suspense fallback={null}>
+            <AdminNavItem />
+          </Suspense>
         </nav>
 
         <div className="mt-6 flex flex-col gap-2 lg:mt-auto">
@@ -127,6 +131,20 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
 async function Guard({ children }: { children: React.ReactNode }) {
   await exigirSessao();
   return <>{children}</>;
+}
+
+async function AdminNavItem() {
+  const sessao = await exigirSessao();
+  if (!(await ehAdmin(sessao.userId, sessao.email))) return null;
+  return (
+    <Link
+      href="/admin"
+      className="flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-violet-700 transition hover:bg-violet-50 hover:text-violet-900"
+    >
+      <span className="w-4 text-center text-lg leading-none text-violet-600">⬣</span>
+      <span>Admin</span>
+    </Link>
+  );
 }
 
 async function EmailSessao() {

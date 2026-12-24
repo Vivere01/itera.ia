@@ -17,11 +17,13 @@ export function emailsAdminPorEnv(): string[] {
 }
 
 export async function ehAdmin(userId: string, email?: string): Promise<boolean> {
-  const emailNormalizado = (email ?? "").trim().toLowerCase();
-  if (emailNormalizado && emailsAdminPorEnv().includes(emailNormalizado)) {
-    return true;
-  }
-  const row = await queryOne<{ is_admin: boolean }>`
-    SELECT is_admin FROM users WHERE id = ${userId}`;
-  return !!row?.is_admin;
+  const row = await queryOne<{ email: string; is_admin: boolean }>`
+    SELECT email, is_admin FROM users WHERE id = ${userId}`;
+  if (row?.is_admin) return true;
+  const permitidos = emailsAdminPorEnv();
+  const emailBanco = (row?.email ?? "").trim().toLowerCase();
+  const emailSessao = (email ?? "").trim().toLowerCase();
+  return (
+    permitidos.includes(emailBanco) || permitidos.includes(emailSessao)
+  );
 }

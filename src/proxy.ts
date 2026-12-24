@@ -47,13 +47,22 @@ export async function proxy(request: NextRequest) {
   if (pathname === "/app/perfil") return NextResponse.next();
 
   // Área administrativa: somente admins (banco is_admin ou ADMIN_EMAILS).
+  // Valida pelo e-mail atual do banco — não só pelo e-mail embutido no JWT,
+  // para sessões antigas/migradas não caírem no redirect indevido.
   if (pathname === "/admin" || pathname.startsWith("/admin/")) {
     const { emailsAdminPorEnv } = await import("./lib/admin");
-    const email = sessao.email.trim().toLowerCase();
-    if (emailsAdminPorEnv().includes(email)) return NextResponse.next();
-    const admin = await queryOne<{ is_admin: boolean }>`
-      SELECT is_admin FROM users WHERE id = ${sessao.userId}`;
-    if (admin?.is_admin) return NextResponse.next();
+    const admin = await queryOne<{ email: string; is_admin: boolean }>`
+      SELECT email, is_admin FROM users WHERE id = ${sessao.userId}`;
+    const emailBanco = (admin?.email ?? "").trim().toLowerCase();
+    const emailSessao = sessao.email.trim().toLowerCase();
+    const permitidos = emailsAdminPorEnv();
+    if (
+      admin?.is_admin ||
+      permitidos.includes(emailBanco) ||
+      permitidos.includes(emailSessao)
+    ) {
+      return NextResponse.next();
+    }
     return NextResponse.redirect(new URL("/app", request.url));
   }
 

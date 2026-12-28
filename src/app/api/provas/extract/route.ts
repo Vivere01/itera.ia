@@ -76,7 +76,21 @@ export async function POST(req: NextRequest) {
           { status: 422 }
         );
       }
-      return NextResponse.json({ texto: limpo, nome, paginas: totalPages });
+      const marcadoresA = limpo
+        .split("\n")
+        .filter((l) => /^\s*(?:\(\s*A\s*\)|A\s*[).\-–])/.test(l)).length;
+      const aviso =
+        totalPages >= 3 && marcadoresA === 0
+          ? "Texto extraído, mas nenhuma alternativa (A) foi encontrada — se o PDF for digitalizado/imagem, as questões não serão reconhecidas na importação."
+          : marcadoresA > 0 && marcadoresA < 3 && totalPages >= 3
+            ? `Texto extraído com poucas alternativas reconhecíveis (~${marcadoresA}). Confira o texto antes de importar.`
+            : undefined;
+      return NextResponse.json({
+        texto: limpo,
+        nome,
+        paginas: totalPages,
+        ...(aviso ? { aviso } : {}),
+      });
     }
 
     // Texto puro

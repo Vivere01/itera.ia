@@ -93,10 +93,12 @@ export default function BancoPage() {
       }
       setTexto((atual) => (atual.trim() ? `${atual}\n\n${conteudo}` : conteudo));
       setMsg({
-        tipo: "ok",
+        tipo: json.aviso ? "erro" : "ok",
         texto: `Arquivo "${json.nome}" lido${
           json.paginas ? ` (${json.paginas} páginas)` : ""
-        }. Revise o texto abaixo e clique em "Importar questões".`,
+        }. Revise o texto abaixo e clique em "Importar questões".${
+          json.aviso ? ` Atenção: ${json.aviso}` : ""
+        }`,
       });
     } catch {
       setMsg({ tipo: "erro", texto: "Erro ao enviar o arquivo. Tente novamente." });
@@ -121,12 +123,21 @@ export default function BancoPage() {
         setMsg({ tipo: "erro", texto: json.erro ?? "Falha ao importar." });
         return;
       }
-      const detalhe = json.porMateria
+      const detalhe = (json.porMateria ?? [])
         .map((m: { nome: string; qtd: number }) => `${m.qtd}× ${m.nome}`)
         .join(", ");
+      const extras = [
+        json.duplicadas ? `${json.duplicadas} já estavam no banco (ignoradas)` : "",
+        json.ignoradas ? `${json.ignoradas} inválidas (ignoradas)` : "",
+        json.aviso ?? "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
       setMsg({
         tipo: "ok",
-        texto: `${json.inseridas} questões importadas! Classificação: ${detalhe}`,
+        texto: `${json.inseridas} questões importadas! Classificação: ${detalhe}${
+          extras ? ` · ${extras}` : ""
+        }`,
       });
       setTexto("");
       setFonte("");

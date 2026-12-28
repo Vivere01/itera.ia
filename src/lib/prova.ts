@@ -210,7 +210,7 @@ function separarCabecalhoColado(linha: string): string[] | null {
     }
   }
   m = t.match(
-    /\/\s*20\d\d\d?\s*(LÍNGUA(?:\s+ESTRANGEIRA(?:\s+(?:ESPANHOL|INGLÊS))?)?|MATEMÁTICA|BIOLOGIA|FÍSICA|QUÍMICA|GEOGRAFIA|HISTÓRIA|SOCIOLOGIA|FILOSOFIA|RACIOCÍNIO LÓGICO|INFORMÁTICA)\s*$/i
+    /\/\s*20\d\d\d?\s*(LÍNGUA(?:\s+PORTUGUESA|\s+ESTRANGEIRA(?:\s+(?:ESPANHOL|INGLÊS))?)?|MATEMÁTICA|BIOLOGIA|FÍSICA|QUÍMICA|GEOGRAFIA|HISTÓRIA|SOCIOLOGIA|FILOSOFIA|RACIOCÍNIO LÓGICO|INFORMÁTICA)\s*$/i
   );
   if (m && /CONCURSO PÚBLICO/i.test(t)) return [m[1].toUpperCase()];
   if (/^\s*\d{0,3}\s*CONCURSO PÚBLICO\b/i.test(t) && t.length <= 90 && !/[.!?;:]\s+[a-zà-ú]{3,}/i.test(t)) {

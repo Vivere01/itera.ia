@@ -52,15 +52,34 @@ export async function POST(req: NextRequest) {
   }
 
   const questoes = parseProva(texto);
+  // Diagnóstico de rendimento: quantas alternativas "A" o texto parece ter
+  // vs. quantas questões o parser reconheceu. Fica no log do servidor para
+  // caçarmos formatos novos de banca antes que virem reclamação.
+  const marcadoresA = texto
+    .split("\n")
+    .filter((l) => /^\s*(?:\(\s*A\s*\)|A\s*[).\-–])/.test(l)).length;
+  if (questoes.length === 0 || questoes.length < Math.max(2, marcadoresA / 3)) {
+    console.warn("[provas/upload] rendimento baixo", {
+      caracteres: texto.length,
+      marcadoresA,
+      questoes: questoes.length,
+      fonte: String(body.fonte ?? "").slice(0, 80),
+    });
+  }
   if (questoes.length === 0) {
     return NextResponse.json(
       {
         erro:
-          "Nenhuma questão reconhecida. Suportamos múltipla escolha A–E/A–D e Certo/Errado (C/E ou V/F), com enunciado e alternativas/gabarito quando disponíveis.",
+          "Nenhuma questão reconhecida nesse texto. Suportamos múltipla escolha A–E/A–D e Certo/Errado (C/E ou V/F). " +
+          "Se o PDF for digitalizado (só imagem), extraia o texto antes (OCR) ou cole o texto da prova manualmente.",
       },
       { status: 422 }
     );
   }
+  const avisoRendimento =
+    marcadoresA >= 10 && questoes.length < marcadoresA / 2
+      ? `Reconhecemos ${questoes.length} questões, mas o texto parece ter cerca de ${marcadoresA} — confira antes de simular; o restante pode estar em formato não reconhecido.`
+      : undefined;
 
   const materiaPadrao = String(body.materia ?? "").trim();
   const fonte = String(body.fonte ?? "").trim() || null;
@@ -70,43 +89,80 @@ export async function POST(req: NextRequest) {
       : null;
 
   let inseridas = 0;
+  let duplicadas = 0;
+  let ignoradas = 0;
   const porMateria = new Map<string, number>();
 
   for (const q of questoes) {
-    // Matéria: a da seção da prova (declarada pela banca) tem prioridade
-    // sobre a heurística de palavras-chave, que erra em conteúdos
-    // técnicos específicos (aí inventava Informática/Direito Civil etc.).
-    const materia =
-      materiaPadrao ||
-      q.materia ||
-      classificarMateria(`${q.enunciado} ${fonte ?? ""}`);
+    // Tolerância a erro por questão: uma linha ruim NÃO pode derrubar a
+    // importação inteira (era o comportamento anterior — tudo ou nada).
+    try {
+      if (q.enunciado.trim().length < 10 || !q.alternativas.A || !q.alternativas.B) {
+        ignoradas++;
+        continue;
+      }
+      // Matéria: a da seção da prova (declarada pela banca) tem prioridade
+      // sobre a heurística de palavras-chave, que erra em conteúdos
+      // técnicos específicos (aí inventava Informática/Direito Civil etc.).
+      const materia =
+        materiaPadrao ||
+        q.materia ||
+        classificarMateria(`${q.enunciado} ${fonte ?? ""}`);
+      const fonteQ = fonte ? `${fonte} — Q${q.numero}` : `Q${q.numero}`;
 
-    await query`
-      INSERT INTO questoes
-        (user_id, concurso_id, materia, enunciado, alt_a, alt_b, alt_c, alt_d, alt_e, gabarito, formato, fonte)
-      VALUES (
-        ${sessao.userId},
-        ${concursoId}::uuid,
-        ${materia},
-        ${q.enunciado},
-        ${q.alternativas.A ?? ""},
-        ${q.alternativas.B ?? ""},
-        ${q.alternativas.C ?? null},
-        ${q.alternativas.D ?? null},
-        ${q.alternativas.E ?? null},
-        ${q.gabarito ?? "X"},
-        ${q.formato},
-        ${fonte ? `${fonte} — Q${q.numero}` : `Q${q.numero}`}
-      )`;
+      // Reimportar o mesmo arquivo (ou clique duplicado) não duplica o banco.
+      const jaExiste = await query<{ id: string }>`
+        SELECT id FROM questoes
+        WHERE user_id = ${sessao.userId} AND fonte = ${fonteQ} AND enunciado = ${q.enunciado}
+        LIMIT 1`;
+      if (jaExiste.length > 0) {
+        duplicadas++;
+        continue;
+      }
 
-    inseridas++;
-    porMateria.set(materia, (porMateria.get(materia) ?? 0) + 1);
+      await query`
+        INSERT INTO questoes
+          (user_id, concurso_id, materia, enunciado, alt_a, alt_b, alt_c, alt_d, alt_e, gabarito, formato, fonte)
+        VALUES (
+          ${sessao.userId},
+          ${concursoId}::uuid,
+          ${materia},
+          ${q.enunciado},
+          ${q.alternativas.A ?? ""},
+          ${q.alternativas.B ?? ""},
+          ${q.alternativas.C ?? null},
+          ${q.alternativas.D ?? null},
+          ${q.alternativas.E ?? null},
+          ${q.gabarito ?? "X"},
+          ${q.formato},
+          ${fonteQ}
+        )`;
+
+      inseridas++;
+      porMateria.set(materia, (porMateria.get(materia) ?? 0) + 1);
+    } catch (e) {
+      console.error("[provas/upload] questão ignorada", q.numero, e);
+      ignoradas++;
+    }
+  }
+
+  if (inseridas === 0 && duplicadas === 0) {
+    return NextResponse.json(
+      {
+        erro: `Nenhuma questão pôde ser salva (${ignoradas} reconhecidas, mas inválidas para o banco). Confira o texto e tente importar novamente.`,
+        totalLidas: questoes.length,
+      },
+      { status: 422 }
+    );
   }
 
   return NextResponse.json({
     ok: true,
     inseridas,
+    duplicadas,
+    ignoradas,
     totalLidas: questoes.length,
+    ...(avisoRendimento ? { aviso: avisoRendimento } : {}),
     porMateria: [...porMateria.entries()].map(([nome, qtd]) => ({ nome, qtd })),
   });
 }

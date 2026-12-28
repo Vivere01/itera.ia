@@ -114,6 +114,7 @@ function ehLinhaDePagina(t: string): boolean {
     /^\s*\d{1,3}\s+PROFISSIONAL\s+TRANSPETRO\b/i.test(t) ||
     // Rodapé/marca repetida de sites de prova em PDF.
     /www\.pciconcursos\.com\.br/i.test(t) ||
+    /^\s*\d{0,3}\s*CONCURSO PÚBLICO\b/i.test(t) ||
     /^pcimarkpci\b/i.test(t) ||
     /^\|\|\d+DPFAGENTE\d+_\d+_\d+N\d+\|\|/i.test(t) ||
     /CESPE\s*[|–—-]\s*CEBRASPE/i.test(t)
@@ -160,6 +161,22 @@ function ehInicioItemCertoErrado(l: string): boolean {
  * sozinho não define matéria) ou undefined se não for cabeçalho.
  * É a fonte mais confiável de matéria: a banca declara, não chutamos.
  */
+const DISCIPLINAS_SECAO: Array<[RegExp, string]> = [
+  [/^CONHECIMENTOS ESPECÍFICOS\b/, "Conhecimentos Específicos"],
+  [/^LÍNGUA PORTUGUESA\b/, "Língua Portuguesa"],
+  [/^LÍNGUA ESTRANGEIRA\b/, "Língua Estrangeira"],
+  [/^MATEMÁTICA\b/, "Matemática"],
+  [/^RACIOCÍNIO LÓGICO\b/, "Raciocínio Lógico"],
+  [/^INFORMÁTICA\b/, "Informática"],
+  [/^BIOLOGIA\b/, "Biologia"],
+  [/^FÍSICA\b/, "Física"],
+  [/^QUÍMICA\b/, "Química"],
+  [/^GEOGRAFIA\b/, "Geografia"],
+  [/^HISTÓRIA\b/, "História"],
+  [/^SOCIOLOGIA\b/, "Sociologia"],
+  [/^FILOSOFIA\b/, "Filosofia"],
+];
+
 function materiaDoCabecalhoSecao(linha: string): string | null | undefined {
   const t = linha.trim();
   if (!t || t.length > 80) return undefined;
@@ -168,11 +185,70 @@ function materiaDoCabecalhoSecao(linha: string): string | null | undefined {
   if (titulo !== titulo.toUpperCase()) return undefined;
   if (/^CONHECIMENTOS ESPECÍFICOS\b/.test(t)) return "Conhecimentos Específicos";
   if (/^CONHECIMENTOS GERAIS\b/.test(t)) return null;
-  if (/^LÍNGUA PORTUGUESA\b/.test(t)) return "Língua Portuguesa";
-  if (/^MATEMÁTICA\b/.test(t)) return "Matemática";
-  if (/^RACIOCÍNIO LÓGICO\b/.test(t)) return "Raciocínio Lógico";
-  if (/^INFORMÁTICA\b/.test(t)) return "Informática";
+  for (const [padrao, materia] of DISCIPLINAS_SECAO) {
+    if (padrao.test(titulo)) return materia;
+  }
   return undefined;
+}
+
+const RE_SOLO_NUMERO = /^\s*\d{1,3}\s*[.)]?\s*$/;
+
+/**
+ * Separa cabeçalho de página colado na seção (formato UERJ/PCI):
+ * "MATEMÁTICA13CONCURSO PÚBLICO ... / 2025" → ["MATEMÁTICA"];
+ * "... / 20254LÍNGUA PORTUGUESA" → ["LÍNGUA PORTUGUESA"];
+ * linha só de cabeçalho → []. Qualquer outra linha → null (manter).
+ */
+function separarCabecalhoColado(linha: string): string[] | null {
+  const t = linha.trim();
+  if (!t) return null;
+  let m = t.match(/^([A-ZÀ-Ú]{3,}(?:\s+[A-ZÀ-Ú]{3,}){0,3}?)\d{1,2}\s*CONCURSO PÚBLICO\b/i);
+  if (m) {
+    const titulo = m[1].trim().toUpperCase();
+    if (DISCIPLINAS_SECAO.some(([p]) => p.test(titulo)) || /^LÍNGUA ESTRANGEIRA\b/.test(titulo)) {
+      return [titulo];
+    }
+  }
+  m = t.match(
+    /\/\s*20\d\d\d?\s*(LÍNGUA(?:\s+ESTRANGEIRA(?:\s+(?:ESPANHOL|INGLÊS))?)?|MATEMÁTICA|BIOLOGIA|FÍSICA|QUÍMICA|GEOGRAFIA|HISTÓRIA|SOCIOLOGIA|FILOSOFIA|RACIOCÍNIO LÓGICO|INFORMÁTICA)\s*$/i
+  );
+  if (m && /CONCURSO PÚBLICO/i.test(t)) return [m[1].toUpperCase()];
+  if (/^\s*\d{0,3}\s*CONCURSO PÚBLICO\b/i.test(t) && t.length <= 90 && !/[.!?;:]\s+[a-zà-ú]{3,}/i.test(t)) {
+    return [];
+  }
+  return null;
+}
+
+/**
+ * Normaliza o texto antes do parse:
+ * - "QUESTÃO\n02" (número em linha separada, comum em PDF de banca) vira "QUESTÃO 02";
+ * - cabeçalhos colados com a seção são separados/descartados;
+ * - réguas de números de linha do texto-base (5, 10, 15...) são removidas.
+ */
+function normalizarTextoProva(texto: string): string[] {
+  const colado = texto
+    .replace(/\r\n/g, "\n")
+    .replace(/\bQUEST[ÃA]O[ \t]*\n[ \t]*(\d{1,3})\b/gi, "QUESTÃO $1");
+  const todas = colado.split("\n");
+  const saida: string[] = [];
+  const ehSoloNaoVazia = (l: string | undefined) => !!l && RE_SOLO_NUMERO.test(l);
+  for (let i = 0; i < todas.length; i++) {
+    const linha = todas[i];
+    const cab = separarCabecalhoColado(linha);
+    if (cab) {
+      saida.push(...cab);
+      continue;
+    }
+    if (RE_SOLO_NUMERO.test(linha)) {
+      let prev: string | undefined;
+      let next: string | undefined;
+      for (let j = i - 1; j >= 0 && prev === undefined; j--) if (todas[j].trim()) prev = todas[j];
+      for (let j = i + 1; j < todas.length && next === undefined; j++) if (todas[j].trim()) next = todas[j];
+      if (ehSoloNaoVazia(prev) || ehSoloNaoVazia(next)) continue; // régua 5,10,15...
+    }
+    saida.push(linha);
+  }
+  return saida;
 }
 
 /** Próxima linha com texto real (pula linhas em branco e cabeçalhos). */
@@ -224,7 +300,7 @@ function juntarLinha(a: string, b: string): string {
 
 /** Divide o texto em questões reconhecendo vários formatos de banca. */
 export function parseProva(texto: string): QuestaoLida[] {
-  const linhas = texto.replace(/\r\n/g, "\n").split("\n");
+  const linhas = normalizarTextoProva(texto);
   const questoes: QuestaoLida[] = [];
   let atual: QuestaoLida | null = null;
 
@@ -301,6 +377,63 @@ export function parseProva(texto: string): QuestaoLida[] {
 
   /** Letra da última alternativa aberta — linhas seguintes são continuação. */
   let ultimaAlt: "A" | "B" | "C" | "D" | "E" | null = null;
+  /**
+   * Prosa aguardando destino: ocorre antes da 1ª questão ou depois de uma
+   * questão já completa (A–C abertas). Se vier marcador numerado, é
+   * continuação da alternativa anterior; se vier "(A)" sem número, é o
+   * enunciado de uma questão sem número impresso (1ª de cada seção em
+   * provas UERJ/PCI, onde o PDF engole o número da margem).
+   */
+  let bufferPos: string[] = [];
+  const questaoCompleta = (q: QuestaoLida | null) =>
+    !!q && q.formato === "multipla" && !!q.alternativas.A && !!q.alternativas.B && !!q.alternativas.C;
+  const flushBuffer = () => {
+    if (!bufferPos.length) return;
+    for (const l of bufferPos) {
+      const altAtual = atual && ultimaAlt ? atual.alternativas[ultimaAlt] : undefined;
+      if (atual && ultimaAlt && altAtual) {
+        atual.alternativas[ultimaAlt] = juntarLinha(altAtual, l);
+      } else if (atual) {
+        atual.enunciado = atual.enunciado ? juntarLinha(atual.enunciado, l) : l;
+      }
+    }
+    bufferPos = [];
+  };
+  const enunciadoDoBuffer = (): string => {
+    let corte = -1;
+    bufferPos.forEach((l, i) => {
+      if (
+        /^(?:TEXTO\s*\d+|INSTRUÇÕES|INFORMAÇÕES GERAIS)\b/i.test(l) ||
+        /Adaptado de\b/i.test(l) ||
+        ehLinhaDePagina(l)
+      ) {
+        corte = i;
+      }
+    });
+    let seg = (corte >= 0 ? bufferPos.slice(corte + 1) : bufferPos.slice()).filter(
+      (l) => l.trim() && !ehInstrucao(l) && !ehLinhaDePagina(l) && !/^\s*TEXTO\s*\d+\s*$/i.test(l)
+    );
+    if (seg.length > 14) seg = seg.slice(-10);
+    return seg.reduce((acc, l) => (acc ? juntarLinha(acc, l) : l), "");
+  };
+  const abrirQuestaoImplicita = (): boolean => {
+    const enunciado = enunciadoDoBuffer();
+    if (enunciado.length < 10 || !/\p{L}/u.test(enunciado) || ehInstrucaoGeral(enunciado)) return false;
+    const ultimo = questoes.length ? Number(questoes[questoes.length - 1].numero) : 0;
+    atual = {
+      numero: String(ultimo + 1),
+      enunciado,
+      alternativas: {},
+      gabarito: null,
+      formato: "multipla",
+      materia: secaoAtual,
+    };
+    questoes.push(atual);
+    bufferPos = [];
+    ultimaAlt = null;
+    quebrouFracao = false;
+    return true;
+  };
   /** Seção atual da prova (cabeçalho) — matéria declarada pela banca. */
   let secaoAtual: string | null = null;
   /** A questão atual tem fração quebrada pelo extrator ("81 (B) 2"). */
@@ -324,14 +457,38 @@ export function parseProva(texto: string): QuestaoLida[] {
     if (ehInstrucaoGeral(linha)) continue;
     // Fim da parte objetiva: a discursiva/rascunho não deve contaminar.
     if (/^\s*PROVA DISCURSIVA\s*$/i.test(linha)) break;
+    if (questoes.length > 0 && /^\s*(?:PROPOSTA DE REDAÇÃO|REDAÇÃO)\s*$/i.test(linha)) break;
 
     // Cabeçalho de seção ("LÍNGUA PORTUGUESA", "MATEMÁTICA",
     // "CONHECIMENTOS ESPECÍFICOS") entre questões: define a matéria
     // das próximas. Só vale fora de questão em andamento (antes da
     // alternativa A) para não roubar texto do enunciado.
     const secao = materiaDoCabecalhoSecao(linha);
-    if (secao !== undefined && (!atual || atual.alternativas.A)) {
+    // Linha SÓ com a disciplina ("MATEMÁTICA", "LÍNGUA ESTRANGEIRA INGLÊS")
+    // é cabeçalho de página/seção mesmo caindo no meio do enunciado na
+    // ordem de extração do PDF — nunca é texto da questão.
+    const secaoPura =
+      secao !== undefined &&
+      /^(?:LÍNGUA PORTUGUESA|LÍNGUA ESTRANGEIRA(?:\s+(?:ESPANHOL|INGLÊS))?|MATEMÁTICA|BIOLOGIA|FÍSICA|QUÍMICA|GEOGRAFIA|HISTÓRIA|SOCIOLOGIA|FILOSOFIA|RACIOCÍNIO LÓGICO|INFORMÁTICA|CONHECIMENTOS ESPECÍFICOS)\s*$/i.test(
+        linha.trim()
+      );
+    if (secaoPura) {
+      if (atual && questaoCompleta(atual)) flushBuffer();
+      else if (!atual) bufferPos = [];
       secaoAtual = secao;
+      continue;
+    }
+    if (secao !== undefined && (!atual || atual.alternativas.A)) {
+      if (atual) flushBuffer();
+      else bufferPos = [];
+      secaoAtual = secao;
+      continue;
+    }
+
+    // Rótulo "TEXTO 1" entre a passagem e as questões: marca o corte do
+    // enunciado implícito (a passagem inteira NÃO é o enunciado).
+    if (/^\s*TEXTO\s*\d+\s*$/i.test(linha) && (!atual || questaoCompleta(atual))) {
+      bufferPos.push(linha.trim());
       continue;
     }
 
@@ -459,6 +616,10 @@ export function parseProva(texto: string): QuestaoLida[] {
       }
     }
     if (num) {
+      // Prosa guardada era continuação da questão anterior (ou lixo de
+      // abertura, se nenhuma questão foi aberta ainda).
+      if (atual) flushBuffer();
+      else bufferPos = [];
       const ehCEAtual = formatoAtual === "certo_errado";
       if (ehCEAtual && contextoPendente) {
         contextoAnterior = contextoAtual;
@@ -484,7 +645,26 @@ export function parseProva(texto: string): QuestaoLida[] {
       continue;
     }
 
-    if (!atual) continue;
+    if (!atual) {
+      // Sem questão aberta: prosa vai para o buffer (pode ser enunciado de
+      // questão sem número) e "(A) ..." pode abrir a questão implícita.
+      const alts0 = lerAlternativas(linha);
+      if (
+        alts0.length > 0 &&
+        alts0[0].letra === "A" &&
+        formatoAtual === "multipla" &&
+        abrirQuestaoImplicita()
+      ) {
+        for (const a of alts0) {
+          const letra = a.letra.toUpperCase() as "A" | "B" | "C" | "D" | "E";
+          if (!atual!.alternativas[letra]) atual!.alternativas[letra] = a.texto;
+          ultimaAlt = letra;
+        }
+      } else if (linha.trim() && formatoAtual === "multipla") {
+        bufferPos.push(linha.trim());
+      }
+      continue;
+    }
 
     // Gabarito solto: "Gabarito: C" / "Resposta: Certo" (antes das alternativas)
     const g = linha.match(
@@ -525,6 +705,14 @@ export function parseProva(texto: string): QuestaoLida[] {
     // Alternativas "A) texto" / "(A) texto"
     const alts = lerAlternativas(linha);
     if (alts.length > 0) {
+      // "(A)" após questão completa + prosa guardada = questão sem número.
+      const abreImplicita =
+        alts[0].letra === "A" &&
+        formatoAtual === "multipla" &&
+        questaoCompleta(atual) &&
+        bufferPos.length > 0 &&
+        abrirQuestaoImplicita();
+      if (!abreImplicita) flushBuffer();
       for (const a of alts) {
         const letra = a.letra.toUpperCase() as "A" | "B" | "C" | "D" | "E";
         if (!atual.alternativas[letra]) atual.alternativas[letra] = a.texto;
@@ -534,15 +722,21 @@ export function parseProva(texto: string): QuestaoLida[] {
     }
 
     // Texto corrido: continuação de alternativa quebrada em várias linhas
-    // ("(C) ... padrão de\nreferência rastreável") ou do enunciado.
+    // ("(C) ... padrão de\nreferência rastreável") ou do enunciado. Depois
+    // de questão completa, a prosa é guardada no buffer até sabermos se é
+    // continuação da última alternativa ou enunciado sem número.
     if (linha.trim()) {
-      const textoAlt = ultimaAlt ? atual.alternativas[ultimaAlt] : undefined;
-      if (ultimaAlt && textoAlt) {
-        atual.alternativas[ultimaAlt] = juntarLinha(textoAlt, linha.trim());
+      if (questaoCompleta(atual)) {
+        bufferPos.push(linha.trim());
       } else {
-        atual.enunciado = atual.enunciado
-          ? juntarLinha(atual.enunciado, linha.trim())
-          : linha.trim();
+        const textoAlt = ultimaAlt ? atual.alternativas[ultimaAlt] : undefined;
+        if (ultimaAlt && textoAlt) {
+          atual.alternativas[ultimaAlt] = juntarLinha(textoAlt, linha.trim());
+        } else {
+          atual.enunciado = atual.enunciado
+            ? juntarLinha(atual.enunciado, linha.trim())
+            : linha.trim();
+        }
       }
     }
   }

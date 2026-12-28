@@ -48,9 +48,19 @@ export async function POST(req: NextRequest) {
     // PDF — detecta pela extensão ou pela assinatura %PDF-
     if (ext === "pdf" || assinatura.startsWith("%PDF")) {
       const { extractText } = await import("unpdf");
-      const { text, totalPages } = await extractText(new Uint8Array(buffer), {
-        mergePages: true,
-      });
+      const bytes = new Uint8Array(buffer);
+      let text: unknown;
+      let totalPages = 0;
+      try {
+        ({ text, totalPages } = await extractText(bytes, { mergePages: true }));
+      } catch {
+        // PDFs de bancas/sites antigos às vezes têm estrutura inválida para
+        // o extrator mesclado; página a página costuma recuperar o texto.
+        const paginas = await extractText(bytes, { mergePages: false });
+        const arr = Array.isArray(paginas.text) ? paginas.text : [paginas.text];
+        text = arr.filter(Boolean).join("\n");
+        totalPages = paginas.totalPages;
+      }
       const limpo = String(text ?? "")
         .replace(/\r\n?/g, "\n")
         .replace(/\uFEFF/g, "")
@@ -92,8 +102,12 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     console.error("[provas/extract]", e);
     return NextResponse.json(
-      { erro: "Não consegui ler esse arquivo. Tente salvá-lo como .txt." },
-      { status: 500 }
+      {
+        erro:
+          "Não consegui ler esse arquivo (PDF protegido ou com estrutura incompatível). " +
+          "Tente baixar a prova novamente do site da banca, salvar como .txt ou colar o texto manualmente na importação.",
+      },
+      { status: 422 }
     );
   }
 }

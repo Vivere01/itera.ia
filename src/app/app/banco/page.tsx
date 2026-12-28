@@ -9,11 +9,27 @@ type Questao = {
   gabarito: string;
   formato?: "multipla" | "certo_errado";
   fonte: string | null;
+  criado_em?: string;
 };
+
+/**
+ * Nome do banco (prova importada) a partir da `fonte` gravada na questão:
+ * "TRT-SP 2022 — Q12" → "TRT-SP 2022". Sem identificação ("Q12", null) e
+ * questões geradas por IA caem em bancos próprios.
+ */
+function nomeBanco(fonte: string | null): string {
+  const f = (fonte ?? "").trim();
+  if (!f) return "Sem identificação";
+  if (/^IA\s*—/.test(f)) return "Geradas por IA";
+  const semQ = f.replace(/\s*—\s*Q\d+\s*$/i, "").trim();
+  if (!semQ || /^Q\d+$/i.test(semQ)) return "Sem identificação";
+  return semQ;
+}
 
 export default function BancoPage() {
   const [questoes, setQuestoes] = useState<Questao[]>([]);
   const [filtro, setFiltro] = useState("Todas");
+  const [bancoAberto, setBancoAberto] = useState<string | null>(null);
 
   // Upload
   const [texto, setTexto] = useState("");
@@ -56,12 +72,52 @@ export default function BancoPage() {
       .catch(() => {});
   }, []);
 
-  const materias = useMemo(() => {
-    const set = new Set(questoes.map((q) => q.materia));
-    return ["Todas", ...[...set].sort()];
+  /** Bancos = uma prova importada cada (agrupado pela fonte), mais recentes primeiro. */
+  const bancos = useMemo(() => {
+    const mapa = new Map<
+      string,
+      {
+        nome: string;
+        questoes: Questao[];
+        materias: Map<string, number>;
+        semGabarito: number;
+        ultima: string | null;
+      }
+    >();
+    for (const q of questoes) {
+      const nome = nomeBanco(q.fonte);
+      let b = mapa.get(nome);
+      if (!b) {
+        b = { nome, questoes: [], materias: new Map(), semGabarito: 0, ultima: null };
+        mapa.set(nome, b);
+      }
+      b.questoes.push(q);
+      b.materias.set(q.materia, (b.materias.get(q.materia) ?? 0) + 1);
+      if (q.gabarito === "X") b.semGabarito++;
+      if (q.criado_em && (!b.ultima || q.criado_em > b.ultima)) b.ultima = q.criado_em;
+    }
+    return [...mapa.values()].sort(
+      (a, b2) => (b2.ultima ?? "").localeCompare(a.ultima ?? "") || a.nome.localeCompare(b2.nome)
+    );
   }, [questoes]);
 
-  const filtradas = filtro === "Todas" ? questoes : questoes.filter((q) => q.materia === filtro);
+  const banco = bancoAberto ? (bancos.find((b) => b.nome === bancoAberto) ?? null) : null;
+
+  const abrirBanco = (nome: string) => {
+    setBancoAberto(nome);
+    setFiltro("Todas");
+  };
+
+  const materias = useMemo(() => {
+    if (!banco) return ["Todas"];
+    return ["Todas", ...[...banco.materias.keys()].sort()];
+  }, [banco]);
+
+  const filtradas = !banco
+    ? []
+    : filtro === "Todas"
+      ? banco.questoes
+      : banco.questoes.filter((q) => q.materia === filtro);
 
   const porMateria = useMemo(() => {
     const mapa = new Map<string, number>();
@@ -92,6 +148,14 @@ export default function BancoPage() {
         return;
       }
       setTexto((atual) => (atual.trim() ? `${atual}\n\n${conteudo}` : conteudo));
+      // Sugere o nome do banco a partir do arquivo (usuário pode ajustar).
+      if (!fonte.trim() && json.nome) {
+        const nomeSugerido = String(json.nome)
+          .replace(/\.[^.]+$/, "")
+          .replace(/[-_]+/g, " ")
+          .trim();
+        if (nomeSugerido) setFonte(nomeSugerido);
+      }
       setMsg({
         tipo: json.aviso ? "erro" : "ok",
         texto: `Arquivo "${json.nome}" lido${
@@ -139,9 +203,14 @@ export default function BancoPage() {
           extras ? ` · ${extras}` : ""
         }`,
       });
+      const bancoImportado = nomeBanco(fonte.trim() || null);
       setTexto("");
       setFonte("");
       carregar();
+      abrirBanco(bancoImportado);
+      requestAnimationFrame(() =>
+        document.getElementById("bancos")?.scrollIntoView({ behavior: "smooth", block: "start" })
+      );
     } finally {
       setEnviando(false);
     }
@@ -246,7 +315,7 @@ export default function BancoPage() {
         </h2>
         <div className="grid gap-3 sm:grid-cols-[1fr_200px]">
           <div>
-            <label className="label" htmlFor="fonte">Identificação (opcional)</label>
+            <label className="label" htmlFor="fonte">Nome deste banco de questões</label>
             <input
               id="fonte"
               className="input"
@@ -254,6 +323,9 @@ export default function BancoPage() {
               value={fonte}
               onChange={(e) => setFonte(e.target.value)}
             />
+            <p className="mt-1 text-[11px] text-gray-500">
+              Cada importação vira uma seção com este nome no seu banco — clique para ver só as questões dela.
+            </p>
           </div>
         </div>
 
@@ -462,66 +534,144 @@ export default function BancoPage() {
         )}
       </div>
 
-      {/* Lista */}
-      <div>
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <h2 className="mr-2 text-sm font-semibold uppercase tracking-wide text-gray-500">
-            Questões
-          </h2>
-          {materias.map((m) => (
-            <button
-              key={m}
-              onClick={() => setFiltro(m)}
-              className={`chip transition ${
-                filtro === m
-                  ? "border-violet-300 bg-violet-50 text-violet-700"
-                  : "hover:bg-gray-100"
-              }`}
-            >
-              {m}
-            </button>
-          ))}
-        </div>
-
-        {filtradas.length === 0 ? (
-          <div className="card p-6 text-sm text-gray-500">
-            Nenhuma questão ainda. Suba uma prova antiga acima para começar.
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {filtradas.slice(0, 50).map((q) => (
-              <details key={q.id} className="card p-3 sm:p-4">
-                <summary className="cursor-pointer text-sm">
-                  <span className="mr-2 chip">{q.materia}</span>
-                  {q.enunciado.slice(0, 110)}
-                  {q.enunciado.length > 110 && "…"}
-                </summary>
-                <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-gray-600">
-                  <span className="chip border-emerald-200 text-emerald-700">
-                    Gabarito:{" "}
-                    {q.gabarito === "X"
-                      ? "não informado"
-                      : q.formato === "certo_errado"
-                        ? q.gabarito === "A"
-                          ? "A — Certo"
-                          : "B — Errado"
-                        : q.gabarito}
-                  </span>
-                  {q.formato === "certo_errado" && (
-                    <span className="chip border-violet-200 bg-violet-50 text-violet-700">
-                      Certo/Errado
-                    </span>
-                  )}
-                  {q.fonte && <span>{q.fonte}</span>}
-                </div>
-              </details>
-            ))}
-            {filtradas.length > 50 && (
-              <p className="text-center text-xs text-gray-500">
-                Mostrando 50 de {filtradas.length} — use os filtros de matéria.
-              </p>
+      {/* Bancos por prova importada */}
+      <div id="bancos" className="scroll-mt-6">
+        {!banco ? (
+          <>
+            <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">
+              📚 Meus bancos de questões
+            </h2>
+            {bancos.length === 0 ? (
+              <div className="card p-6 text-sm text-gray-500">
+                Nenhuma questão ainda. Suba uma prova antiga acima para começar — cada
+                importação aparece aqui como um banco separado.
+              </div>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {bancos.map((b) => {
+                  const topMaterias = [...b.materias.entries()]
+                    .sort((x, y) => y[1] - x[1])
+                    .slice(0, 3);
+                  return (
+                    <button
+                      key={b.nome}
+                      type="button"
+                      onClick={() => abrirBanco(b.nome)}
+                      className="card p-4 text-left transition hover:border-violet-300 hover:shadow-sm"
+                    >
+                      <p className="truncate text-sm font-semibold text-gray-900" title={b.nome}>
+                        📁 {b.nome}
+                      </p>
+                      <p className="mt-1 text-xs text-gray-500">
+                        {b.questoes.length} questões
+                        {b.materias.size > 1 ? ` · ${b.materias.size} matérias` : ""}
+                        {b.ultima
+                          ? ` · última em ${new Date(b.ultima).toLocaleDateString("pt-BR")}`
+                          : ""}
+                      </p>
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {topMaterias.map(([nome, qtd]) => (
+                          <span key={nome} className="chip">
+                            {nome} <strong className="text-violet-600">{qtd}</strong>
+                          </span>
+                        ))}
+                        {b.materias.size > 3 && (
+                          <span className="chip">+{b.materias.size - 3}</span>
+                        )}
+                        {b.semGabarito > 0 && (
+                          <span className="chip border-amber-200 bg-amber-50 text-amber-700">
+                            {b.semGabarito} sem gabarito
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-3 text-xs font-medium text-violet-700">Ver questões →</p>
+                    </button>
+                  );
+                })}
+              </div>
             )}
-          </div>
+          </>
+        ) : (
+          <>
+            <div className="mb-3 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setBancoAberto(null)}
+              >
+                ← Meus bancos
+              </button>
+              <div className="min-w-0">
+                <h2 className="truncate text-lg font-bold text-gray-900" title={banco.nome}>
+                  📁 {banco.nome}
+                </h2>
+                <p className="text-xs text-gray-500">
+                  {banco.questoes.length} questões · {banco.materias.size}{" "}
+                  {banco.materias.size === 1 ? "matéria" : "matérias"}
+                  {banco.semGabarito > 0
+                    ? ` · ${banco.semGabarito} sem gabarito`
+                    : ""}
+                </p>
+              </div>
+            </div>
+
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              {materias.map((m) => (
+                <button
+                  key={m}
+                  onClick={() => setFiltro(m)}
+                  className={`chip transition ${
+                    filtro === m
+                      ? "border-violet-300 bg-violet-50 text-violet-700"
+                      : "hover:bg-gray-100"
+                  }`}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+
+            {filtradas.length === 0 ? (
+              <div className="card p-6 text-sm text-gray-500">
+                Nenhuma questão desta matéria neste banco.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {filtradas.slice(0, 50).map((q) => (
+                  <details key={q.id} className="card p-3 sm:p-4">
+                    <summary className="cursor-pointer text-sm">
+                      <span className="mr-2 chip">{q.materia}</span>
+                      {q.enunciado.slice(0, 110)}
+                      {q.enunciado.length > 110 && "…"}
+                    </summary>
+                    <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-gray-600">
+                      <span className="chip border-emerald-200 text-emerald-700">
+                        Gabarito:{" "}
+                        {q.gabarito === "X"
+                          ? "não informado"
+                          : q.formato === "certo_errado"
+                            ? q.gabarito === "A"
+                              ? "A — Certo"
+                              : "B — Errado"
+                            : q.gabarito}
+                      </span>
+                      {q.formato === "certo_errado" && (
+                        <span className="chip border-violet-200 bg-violet-50 text-violet-700">
+                          Certo/Errado
+                        </span>
+                      )}
+                      {q.fonte && <span>{q.fonte}</span>}
+                    </div>
+                  </details>
+                ))}
+                {filtradas.length > 50 && (
+                  <p className="text-center text-xs text-gray-500">
+                    Mostrando 50 de {filtradas.length} neste banco — use os filtros de matéria.
+                  </p>
+                )}
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>

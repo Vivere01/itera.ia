@@ -2,6 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { exigirSessao } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { parseProva, classificarMateria } from "@/lib/prova";
+import { iaDisponivel } from "@/lib/ia";
+import { extrairQuestoesViaIA } from "@/lib/importar-ia";
+
+// A extração via IA (quando as regras falham) pode levar minutos.
+export const maxDuration = 300;
 
 /**
  * POST /api/provas/upload — importa prova antiga em texto.
@@ -51,13 +56,16 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const questoes = parseProva(texto);
+  let questoes = parseProva(texto);
+  let metodoImportacao: "regras" | "ia" = "regras";
   // Diagnóstico de rendimento: quantas alternativas "A" o texto parece ter
   // vs. quantas questões o parser reconheceu. Fica no log do servidor para
   // caçarmos formatos novos de banca antes que virem reclamação.
   const marcadoresA = texto
     .split("\n")
-    .filter((l) => /^\s*(?:\(\s*A\s*\)|A\s*[).\-–])/.test(l)).length;
+    .filter((l) => /^\s*(?:\(\s*A\s*\)|A\s*[).\-–:]\s|Alternativa\s+A\b)/i.test(l)).length;
+  const rendimentoBaixo =
+    questoes.length === 0 || (marcadoresA >= 6 && questoes.length < marcadoresA / 2);
   if (questoes.length === 0 || questoes.length < Math.max(2, marcadoresA / 3)) {
     console.warn("[provas/upload] rendimento baixo", {
       caracteres: texto.length,
@@ -65,6 +73,19 @@ export async function POST(req: NextRequest) {
       questoes: questoes.length,
       fonte: String(body.fonte ?? "").slice(0, 80),
     });
+  }
+  // Cascata: formato que as regras não reconhecem escala para a IA montar
+  // as questões — o usuário não precisa mais esperar uma correção manual.
+  if (rendimentoBaixo && iaDisponivel()) {
+    try {
+      const viaIa = await extrairQuestoesViaIA(texto, sessao.userId);
+      if (viaIa.length > questoes.length) {
+        questoes = viaIa;
+        metodoImportacao = "ia";
+      }
+    } catch (e) {
+      console.error("[provas/upload] extração via IA falhou:", e);
+    }
   }
   if (questoes.length === 0) {
     return NextResponse.json(
@@ -161,6 +182,7 @@ export async function POST(req: NextRequest) {
     inseridas,
     duplicadas,
     ignoradas,
+    metodo: metodoImportacao,
     totalLidas: questoes.length,
     ...(avisoRendimento ? { aviso: avisoRendimento } : {}),
     porMateria: [...porMateria.entries()].map(([nome, qtd]) => ({ nome, qtd })),

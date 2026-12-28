@@ -64,12 +64,14 @@ function lerAlternativas(linha: string): Array<{ letra: string; texto: string }>
   // dígitos ("81 (B) 2" = denominador de A + numerador de B, fração
   // quebrada pelo extrator do PDF). Enunciado que cita "(A)" e "(B)" no
   // meio da frase continua sendo prosa.
-  const comParenteses = /^\s*\(\s*[A-E]\s*\)/.test(linha);
-  const comLetra = /^\s*[A-E]\s*[).\-–]/.test(linha); // "A) texto"
-  const usaParenteses = comParenteses || (!comLetra && /\(\s*[A-E]\s*\)/.test(linha));
+  const comParenteses = /^\s*\(\s*[A-Ea-e]\s*\)/.test(linha);
+  const comLetra = /^\s*[A-Ea-e]\s*[).\-–:]/.test(linha); // "A) texto", "a) texto", "A: texto"
+  const comAlternativaPorExtenso = /^\s*Alternativa\s+[A-Ea-e]\s*[:).\-–]/i.test(linha);
+  const usaParenteses =
+    comParenteses || (!comLetra && !comAlternativaPorExtenso && /\(\s*[A-Ea-e]\s*\)/.test(linha));
   const marca = usaParenteses
-    ? /\(\s*([A-E])\s*\)\s*/g
-    : /(?:^|\s)([A-E])\s*[).\-–]\s*/g;
+    ? /\(\s*([A-Ea-e])\s*\)\s*/gi
+    : /(?:^|\s|Alternativa\s+)([A-Ea-e])\s*[).\-–:]\s*/gi;
 
   const hits = [...linha.matchAll(marca)];
   if (hits.length === 0) return [];
@@ -78,7 +80,7 @@ function lerAlternativas(linha: string): Array<{ letra: string; texto: string }>
     // "(A)" no início vale sozinho; no meio da linha só depois de dígitos.
     const prefixo = linha.slice(0, hits[0].index ?? 0);
     if (!comParenteses && !/^[\d\s.,;/]*$/.test(prefixo)) return [];
-  } else if (hits.length < 2 && hits[0].index !== 0) {
+  } else if (hits.length < 2 && hits[0].index !== 0 && !comAlternativaPorExtenso) {
     // Estilo "A) texto": 1 marcador só vale se abrir a linha
     // ("... opção E) correta" no meio do enunciado é prosa).
     return [];
@@ -305,7 +307,7 @@ function juntarLinha(a: string, b: string): string {
 }
 
 /** Divide o texto em questões reconhecendo vários formatos de banca. */
-export function parseProva(texto: string): QuestaoLida[] {
+function parseProvaRegras(texto: string): QuestaoLida[] {
   const linhas = normalizarTextoProva(texto);
   const questoes: QuestaoLida[] = [];
   let atual: QuestaoLida | null = null;
@@ -374,7 +376,7 @@ export function parseProva(texto: string): QuestaoLida[] {
   const ehLinhaDePaginaLocal = (t: string) =>
     ehLinhaDePagina(t) ||
     ehInstrucao(t) ||
-    /^\s*[A-E]\s*[).\-–]\s*\S/.test(t); // "(A) 12 (B) 18 ..." colado
+    /^\s*[A-Ea-e]\s*[).\-–:]\s*\S/.test(t); // "(A) 12 (B) 18 ..." colado
 
   const ehProsa = (l: string) => {
     const t = l.trim();
@@ -873,6 +875,130 @@ export function parseProva(texto: string): QuestaoLida[] {
   // ("01 - ...", "02 - ...") sem gabarito.
   const limpas = filtradas.filter((q) => !ehInstrucao(q.enunciado));
   return limpas.length > 0 ? limpas : filtradas;
+}
+
+/**
+ * Estratégia genérica de reserva: segmenta pelas linhas de alternativa "A"
+ * (qualquer estilo já suportado), sem depender de marcador de questão.
+ * Pega formatos em que o número vem depois das alternativas, sem número,
+ * ou com numeração que o parser principal não reconhece.
+ */
+function parsePorAlternativas(texto: string): QuestaoLida[] {
+  const linhas = normalizarTextoProva(texto);
+  const saida: QuestaoLida[] = [];
+  let atual: QuestaoLida | null = null;
+  let buffer: string[] = [];
+  let ultimaLetra: string | null = null;
+  let ultimoNumeroMarcado: string | null = null;
+  let secao: string | null = null;
+
+  const fechar = () => {
+    if (atual && atual.alternativas.A && atual.alternativas.B) saida.push(atual);
+    atual = null;
+    ultimaLetra = null;
+  };
+  const letraDe = (a: { letra: string }) => a.letra.toUpperCase();
+
+  for (const linha of linhas) {
+    if (ehLinhaDePagina(linha) || ehInstrucaoGeral(linha)) continue;
+    if (/^\s*PROVA DISCURSIVA\s*$/i.test(linha)) break;
+    const sec = materiaDoCabecalhoSecao(linha);
+    if (sec !== undefined && (!atual || atual.alternativas.A)) {
+      secao = sec;
+      continue;
+    }
+    const mNum = linha.match(/^\s*(?:QUEST[ÃA]O|Q|ITEM)\s*(\d{1,3})\b/i);
+    if (mNum) {
+      ultimoNumeroMarcado = mNum[1];
+      const resto = linha.replace(/^\s*(?:QUEST[ÃA]O|Q|ITEM)\s*\d{1,3}\s*[).\-–:]?\s*/i, "").trim();
+      if (resto) buffer.push(resto);
+      continue;
+    }
+    const g = linha.match(
+      /^\s*(?:gabarito|resposta)\s*[:\-–]?\s*(CERTO|ERRADO|VERDADEIRO|FALSO|[A-E])\b/i
+    );
+    if (g && atual) {
+      const token = g[1].trim().toUpperCase();
+      const v =
+        atual.formato === "certo_errado"
+          ? normalizarMarcadorResposta(token)
+          : /^[A-E]$/.test(token)
+            ? token
+            : null;
+      if (v) atual.gabarito = v;
+      continue;
+    }
+
+    const alts = lerAlternativas(linha);
+    const abreA = alts.length > 0 && letraDe(alts[0]) === "A";
+    if (abreA) {
+      fechar();
+      const numero = ultimoNumeroMarcado ?? String(saida.length + 1);
+      ultimoNumeroMarcado = null;
+      atual = {
+        numero,
+        enunciado: buffer.reduce((acc, l) => (acc ? juntarLinha(acc, l) : l), ""),
+        alternativas: {},
+        gabarito: null,
+        formato: "multipla",
+        materia: secao,
+      };
+      buffer = [];
+      for (const a of alts) {
+        atual.alternativas[letraDe(a) as "A"] = a.texto;
+        ultimaLetra = letraDe(a);
+      }
+      continue;
+    }
+    if (alts.length > 0 && atual) {
+      for (const a of alts) {
+        const letra = letraDe(a) as "A" | "B" | "C" | "D" | "E";
+        if (!atual.alternativas[letra]) atual.alternativas[letra] = a.texto;
+        ultimaLetra = letra;
+      }
+      continue;
+    }
+    if (!linha.trim()) continue;
+    const completa = atual && atual.alternativas.A && atual.alternativas.B && atual.alternativas.C;
+    if (!atual) {
+      buffer.push(linha.trim());
+    } else if (completa) {
+      buffer.push(linha.trim());
+    } else if (ultimaLetra && atual.alternativas[ultimaLetra as "A"]) {
+      atual.alternativas[ultimaLetra as "A"] = juntarLinha(
+        atual.alternativas[ultimaLetra as "A"] as string,
+        linha.trim()
+      );
+    } else {
+      atual.enunciado = atual.enunciado
+        ? juntarLinha(atual.enunciado, linha.trim())
+        : linha.trim();
+    }
+  }
+  fechar();
+  return saida.filter((q) => q.enunciado.trim().length >= 10);
+}
+
+function pontuacaoQuestoes(qs: QuestaoLida[]): number {
+  return qs.filter((q) => q.alternativas.A && q.alternativas.B && q.alternativas.C).length;
+}
+
+/**
+ * Ponto de entrada do importador: parser por regras (formatos conhecidos),
+ * com reserva genérica por segmentação de alternativas quando o rendimento
+ * é baixo. Se os dois renderem pouco, quem chama (upload) escala para
+ * extração via IA — ver `src/lib/importar-ia.ts`.
+ */
+export function parseProva(texto: string): QuestaoLida[] {
+  const principal = parseProvaRegras(texto);
+  const marcadoresA = texto
+    .split("\n")
+    .filter((l) => /^\s*(?:\(\s*A\s*\)|A\s*[).\-–:]\s|Alternativa\s+A\b)/i.test(l)).length;
+  if (principal.length >= 2 && (marcadoresA < 6 || principal.length >= marcadoresA / 2)) {
+    return principal;
+  }
+  const reserva = parsePorAlternativas(texto);
+  return pontuacaoQuestoes(reserva) > pontuacaoQuestoes(principal) ? reserva : principal;
 }
 
 /**

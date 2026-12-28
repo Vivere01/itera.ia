@@ -9,6 +9,7 @@ export type EndpointIaUso =
   | "autopsia"
   | "resolucao"
   | "edital"
+  | "importacao"
   | "outro";
 
 export type UsoIaRegistrado = {

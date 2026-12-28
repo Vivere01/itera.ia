@@ -191,6 +191,9 @@ export default function BancoPage() {
         .map((m: { nome: string; qtd: number }) => `${m.qtd}× ${m.nome}`)
         .join(", ");
       const extras = [
+        json.metodo === "ia"
+          ? "formato novo reconhecido automaticamente"
+          : "",
         json.duplicadas ? `${json.duplicadas} já estavam no banco (ignoradas)` : "",
         json.ignoradas ? `${json.ignoradas} inválidas (ignoradas)` : "",
         json.aviso ?? "",

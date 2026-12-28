@@ -6,6 +6,26 @@ import { gerarEInserirQuestoes, MAX_GERACAO } from "@/lib/gerar-questoes";
 // Pode completar lacunas de várias matérias com uma chamada de IA cada.
 export const maxDuration = 300;
 
+/** DELETE /api/simulados?id=... — apaga só simulados do próprio usuário.
+ * Tentativas/respostas/autópsias/resoluções caem por CASCADE; as questões
+ * do banco são preservadas. */
+export async function DELETE(req: NextRequest) {
+  const sessao = await exigirSessao();
+  const id = req.nextUrl.searchParams.get("id") ?? "";
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+    return NextResponse.json({ erro: "Simulado inválido." }, { status: 400 });
+  }
+
+  const removidos = await query<{ id: string }>`
+    DELETE FROM simulados
+    WHERE id = ${id}::uuid AND user_id = ${sessao.userId}
+    RETURNING id`;
+  if (removidos.length === 0) {
+    return NextResponse.json({ erro: "Simulado não encontrado." }, { status: 404 });
+  }
+  return NextResponse.json({ ok: true, id });
+}
+
 /** GET /api/simulados → lista de simulados do usuário */
 export async function GET() {
   const sessao = await exigirSessao();

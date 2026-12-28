@@ -32,6 +32,8 @@ export default function ConcursosPage() {
   const [salvando, setSalvando] = useState(false);
   const [msg, setMsg] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
   const [iaAtiva, setIaAtiva] = useState<boolean | null>(null);
+  const [confirmandoId, setConfirmandoId] = useState<string | null>(null);
+  const [excluindoId, setExcluindoId] = useState<string | null>(null);
 
   async function carregar() {
     const res = await fetch("/api/concursos");
@@ -73,6 +75,34 @@ export default function ConcursosPage() {
       setMsg({ tipo: "erro", texto: "Falha ao analisar o edital. Tente novamente." });
     } finally {
       setAnalisando(false);
+    }
+  }
+
+  async function excluir(concurso: Concurso) {
+    setExcluindoId(concurso.id);
+    setMsg(null);
+    try {
+      const res = await fetch(`/api/concursos?id=${encodeURIComponent(concurso.id)}`, {
+        method: "DELETE",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json?.erro ?? "Não foi possível excluir o concurso.");
+      }
+      setConcursos((lista) => lista.filter((c) => c.id !== concurso.id));
+      setConfirmandoId(null);
+      setMsg({
+        tipo: "ok",
+        texto: `Concurso "${concurso.nome}" excluído. As questões e simulados foram preservados, apenas desvinculados.`,
+      });
+    } catch (e) {
+      setMsg({
+        tipo: "erro",
+        texto: e instanceof Error ? e.message : "Não foi possível excluir o concurso.",
+      });
+      setConfirmandoId(null);
+    } finally {
+      setExcluindoId(null);
     }
   }
 
@@ -218,7 +248,7 @@ export default function ConcursosPage() {
           <div className="space-y-3">
             {concursos.map((c) => (
               <div key={c.id} className="card flex flex-wrap items-center justify-between gap-3 p-4">
-                <div>
+                <div className="min-w-0 flex-1">
                   <p className="font-medium">{c.nome}</p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {c.banca && <span className="chip">{c.banca}</span>}
@@ -227,7 +257,46 @@ export default function ConcursosPage() {
                     <span className="chip">{c.qtd_materias} matérias</span>
                     <span className="chip">{c.qtd_questoes} questões</span>
                   </div>
+                  {confirmandoId === c.id && (
+                    <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2">
+                      <p className="text-xs leading-relaxed text-red-800">
+                        Excluir este concurso? As questões e simulados vinculados serão
+                        preservados e apenas desvinculados.
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-50"
+                          onClick={() => excluir(c)}
+                          disabled={excluindoId === c.id}
+                        >
+                          {excluindoId === c.id ? "Excluindo…" : "Sim, excluir"}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-ghost"
+                          onClick={() => setConfirmandoId(null)}
+                          disabled={excluindoId === c.id}
+                        >
+                          Voltar
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
+                {confirmandoId !== c.id && (
+                  <button
+                    type="button"
+                    className="inline-flex min-h-11 items-center justify-center rounded-xl border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50"
+                    onClick={() => {
+                      setMsg(null);
+                      setConfirmandoId(c.id);
+                    }}
+                    aria-label={`Excluir concurso ${c.nome}`}
+                  >
+                    Excluir
+                  </button>
+                )}
               </div>
             ))}
           </div>

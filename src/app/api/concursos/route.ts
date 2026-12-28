@@ -66,3 +66,22 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({ ok: true, id: concurso?.id });
 }
+
+/** DELETE /api/concursos?id=... — apaga só concursos do próprio usuário.
+ * Questões e simulados vinculados são preservados (concurso_id = null). */
+export async function DELETE(req: NextRequest) {
+  const sessao = await exigirSessao();
+  const id = req.nextUrl.searchParams.get("id") ?? "";
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+    return NextResponse.json({ erro: "Concurso inválido." }, { status: 400 });
+  }
+
+  const removidos = await query<{ id: string }>`
+    DELETE FROM concursos
+    WHERE id = ${id}::uuid AND user_id = ${sessao.userId}
+    RETURNING id`;
+  if (removidos.length === 0) {
+    return NextResponse.json({ erro: "Concurso não encontrado." }, { status: 404 });
+  }
+  return NextResponse.json({ ok: true, id });
+}

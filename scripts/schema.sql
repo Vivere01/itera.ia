@@ -248,6 +248,18 @@ CREATE TABLE IF NOT EXISTS ia_uso (
 ALTER TABLE ia_uso DROP CONSTRAINT IF EXISTS ia_uso_endpoint_check;
 ALTER TABLE ia_uso ADD CONSTRAINT ia_uso_endpoint_check
   CHECK (endpoint IN ('geracao_questoes', 'autopsia', 'resolucao', 'edital', 'importacao', 'outro'));
+-- Upload fatiado de provas grandes (PDF > limite de ~4,5 MB da plataforma):
+-- o cliente manda pedaços base64, o servidor remonta, extrai e apaga.
+CREATE TABLE IF NOT EXISTS uploads_temp (
+  user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  upload_id   text NOT NULL,
+  parte       integer NOT NULL,
+  total       integer NOT NULL,
+  dados       text NOT NULL,
+  criado_em   timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, upload_id, parte)
+);
+CREATE INDEX IF NOT EXISTS idx_uploads_temp_criado ON uploads_temp (criado_em);
 CREATE INDEX IF NOT EXISTS idx_ia_uso_user_criado ON ia_uso (user_id, criado_em DESC);
 CREATE INDEX IF NOT EXISTS idx_ia_uso_criado ON ia_uso (criado_em DESC);
 CREATE INDEX IF NOT EXISTS idx_ia_uso_endpoint_criado ON ia_uso (endpoint, criado_em DESC);

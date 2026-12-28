@@ -26,6 +26,46 @@ function nomeBanco(fonte: string | null): string {
   return semQ;
 }
 
+/** Arquivos acima do limite de corpo da plataforma (~4,5 MB) vão fatiados. */
+const LIMITE_ENVIO_DIRETO = 3_500_000;
+
+async function blobParaB64(blob: Blob): Promise<string> {
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  let bin = "";
+  const CH = 0x8000;
+  for (let i = 0; i < buf.length; i += CH) {
+    bin += String.fromCharCode(...buf.subarray(i, i + CH));
+  }
+  return btoa(bin);
+}
+
+async function lerArquivoFatiado(arquivo: File) {
+  const uploadId = crypto.randomUUID();
+  const TAM = 1_000_000;
+  const total = Math.ceil(arquivo.size / TAM);
+  if (total > 60) {
+    throw new Error("Arquivo muito grande (máx. aprox. 60 MB). Divida a prova em partes menores.");
+  }
+  for (let parte = 0; parte < total; parte++) {
+    const dadosB64 = await blobParaB64(arquivo.slice(parte * TAM, (parte + 1) * TAM));
+    const r = await fetch("/api/provas/upload-chunk", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uploadId, parte, total, dadosB64 }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j?.erro ?? "Falha no envio de arquivo grande.");
+  }
+  const r = await fetch("/api/provas/upload-finalizar", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ uploadId, nome: arquivo.name }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j?.erro ?? "Falha ao ler o arquivo.");
+  return j;
+}
+
 export default function BancoPage() {
   const [questoes, setQuestoes] = useState<Questao[]>([]);
   const [filtro, setFiltro] = useState("Todas");
@@ -134,13 +174,18 @@ export default function BancoPage() {
     setMsg(null);
     setExtraindo(true);
     try {
-      const fd = new FormData();
-      fd.append("arquivo", arquivo);
-      const res = await fetch("/api/provas/extract", { method: "POST", body: fd });
-      const json = await res.json();
-      if (!res.ok) {
-        setMsg({ tipo: "erro", texto: json.erro ?? "Falha ao ler o arquivo." });
-        return;
+      let json: any;
+      if (arquivo.size > LIMITE_ENVIO_DIRETO) {
+        json = await lerArquivoFatiado(arquivo);
+      } else {
+        const fd = new FormData();
+        fd.append("arquivo", arquivo);
+        const res = await fetch("/api/provas/extract", { method: "POST", body: fd });
+        json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setMsg({ tipo: "erro", texto: json.erro ?? "Falha ao ler o arquivo." });
+          return;
+        }
       }
       const conteudo = String(json.texto ?? "");
       if (!conteudo.trim()) {
@@ -164,8 +209,14 @@ export default function BancoPage() {
           json.aviso ? ` Atenção: ${json.aviso}` : ""
         }`,
       });
-    } catch {
-      setMsg({ tipo: "erro", texto: "Erro ao enviar o arquivo. Tente novamente." });
+    } catch (e) {
+      setMsg({
+        tipo: "erro",
+        texto:
+          e instanceof Error && e.message
+            ? e.message
+            : "Erro ao enviar o arquivo. Tente novamente.",
+      });
     } finally {
       setExtraindo(false);
       input.value = "";

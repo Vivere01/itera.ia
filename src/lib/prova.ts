@@ -115,6 +115,9 @@ function ehLinhaDePagina(t: string): boolean {
     // Rodapé/marca repetida de sites de prova em PDF.
     /www\.pciconcursos\.com\.br/i.test(t) ||
     /^\s*\d{0,3}\s*CONCURSO PÚBLICO\b/i.test(t) ||
+    /(?:ENEM\s*20\d\d){3,}/i.test(t) || // marca d'água repetida do PDF do INEP
+    /^\*\d{4,}[A-Z]{1,3}\d+\*/.test(t) || // código do caderno (*010175AZ2*)
+    (t.includes("•") && /\bDIA\b/.test(t) && /\bCADERNO\b/.test(t) && t.length < 140) ||
     /^pcimarkpci\b/i.test(t) ||
     /^\|\|\d+DPFAGENTE\d+_\d+_\d+N\d+\|\|/i.test(t) ||
     /CESPE\s*[|–—-]\s*CEBRASPE/i.test(t)
@@ -166,6 +169,9 @@ const DISCIPLINAS_SECAO: Array<[RegExp, string]> = [
   [/^LÍNGUA PORTUGUESA\b/, "Língua Portuguesa"],
   [/^LÍNGUA ESTRANGEIRA\b/, "Língua Estrangeira"],
   [/^MATEMÁTICA\b/, "Matemática"],
+  [/^LINGUAGENS,?\s+CÓDIGOS\b/, "Linguagens e Códigos"],
+  [/^CIÊNCIAS HUMANAS\b/, "Ciências Humanas"],
+  [/^CIÊNCIAS DA NATUREZA\b/, "Ciências da Natureza"],
   [/^RACIOCÍNIO LÓGICO\b/, "Raciocínio Lógico"],
   [/^INFORMÁTICA\b/, "Informática"],
   [/^BIOLOGIA\b/, "Biologia"],
@@ -434,12 +440,54 @@ export function parseProva(texto: string): QuestaoLida[] {
     quebrouFracao = false;
     return true;
   };
+  /**
+   * Alternativa "letra solta" estilo ENEM: "A dar oportunidade a pessoas..."
+   * (sem parêntese nem pontuação). Só vale com a sequência de letras à
+   * frente confirmada — senão o "A" do início de uma frase do enunciado
+   * ("A relação entre as citações...") viraria alternativa falsa.
+   */
+  const ORDEM_ALT = ["A", "B", "C", "D", "E"];
+  const lerAlternativaBare = (idx: number, esperada: string): string | null => {
+    const m = linhas[idx].match(new RegExp(`^\\s*${esperada}\\s+(\\S[\\s\\S]*)$`));
+    if (!m) return null;
+    const texto = m[1].trim();
+    if (texto.length < 1) return null;
+    const proxIdx = ORDEM_ALT.indexOf(esperada) + 1;
+    if (proxIdx >= ORDEM_ALT.length) return texto; // E: já estamos nas alternativas
+    let prox = proxIdx;
+    let achou = 0;
+    let linhasAteProx = 0;
+    for (let j = idx + 1; j < Math.min(linhas.length, idx + 18); j++) {
+      const l = linhas[j];
+      if (/^\s*(?:QUEST[ÃA]O|Q)\s*\d/i.test(l)) break;
+      const mm = l.match(/^\s*([A-E])\s+\S/);
+      if (mm && mm[1] === esperada) return null; // "A" real mais adiante: esta era prosa
+      if (mm && mm[1] === ORDEM_ALT[prox]) {
+        achou++;
+        prox++;
+        linhasAteProx = 0;
+        if (prox >= ORDEM_ALT.length) break;
+        continue;
+      }
+      if (l.trim()) {
+        linhasAteProx++;
+        if (achou === 0 && linhasAteProx > 5) break; // próxima letra longe demais
+      }
+    }
+    if (esperada === "A" || esperada === "B") return achou >= 2 ? texto : null;
+    if (esperada === "C") return achou >= 1 ? texto : null;
+    // D: com A–C já abertas, "D " no início da linha é a alternativa.
+    return texto;
+  };
+
   /** Seção atual da prova (cabeçalho) — matéria declarada pela banca. */
   let secaoAtual: string | null = null;
   /** A questão atual tem fração quebrada pelo extrator ("81 (B) 2"). */
   let quebrouFracao = false;
   /** Estamos dentro do bloco "GABARITO ..." no fim da prova. */
   let ignorandoGabarito = false;
+  /** Estamos na seção de redação (pular até a próxima questão). */
+  let ignorandoRedacao = false;
   /** Banca detectada: Certo/Errado quando houver instrução C/E ou comando de julgamento. */
   let formatoAtual: "multipla" | "certo_errado" = "multipla";
   let contextoAtual = "";
@@ -457,7 +505,23 @@ export function parseProva(texto: string): QuestaoLida[] {
     if (ehInstrucaoGeral(linha)) continue;
     // Fim da parte objetiva: a discursiva/rascunho não deve contaminar.
     if (/^\s*PROVA DISCURSIVA\s*$/i.test(linha)) break;
-    if (questoes.length > 0 && /^\s*(?:PROPOSTA DE REDAÇÃO|REDAÇÃO)\s*$/i.test(linha)) break;
+    // Redação no MEIO da prova (ENEM: entre Linguagens e Humanas): pula só
+    // a seção e volta a importar na próxima questão — não encerra o parse.
+    if (questoes.length > 0 && /^\s*(?:PROPOSTA DE REDAÇÃO|REDAÇÃO)\s*$/i.test(linha)) {
+      ignorandoRedacao = true;
+      continue;
+    }
+    if (ignorandoRedacao) {
+      if (/^\s*(?:QUEST[ÃA]O|Q)\s*\d/i.test(linha) || /^\s*\d{1,3}\s*[.)\-–]\s+\S/.test(linha)) {
+        ignorandoRedacao = false;
+      } else {
+        // Cabeçalho da próxima área (ex.: "CIÊNCIAS HUMANAS E SUAS
+        // TECNOLOGIAS" logo após a redação no ENEM) ainda vale como seção.
+        const secaoRedacao = materiaDoCabecalhoSecao(linha);
+        if (secaoRedacao !== undefined) secaoAtual = secaoRedacao;
+        continue;
+      }
+    }
 
     // Cabeçalho de seção ("LÍNGUA PORTUGUESA", "MATEMÁTICA",
     // "CONHECIMENTOS ESPECÍFICOS") entre questões: define a matéria
@@ -648,7 +712,11 @@ export function parseProva(texto: string): QuestaoLida[] {
     if (!atual) {
       // Sem questão aberta: prosa vai para o buffer (pode ser enunciado de
       // questão sem número) e "(A) ..." pode abrir a questão implícita.
-      const alts0 = lerAlternativas(linha);
+      let alts0 = lerAlternativas(linha);
+      if (alts0.length === 0 && formatoAtual === "multipla") {
+        const bare = lerAlternativaBare(i, "A");
+        if (bare) alts0 = [{ letra: "A", texto: bare }];
+      }
       if (
         alts0.length > 0 &&
         alts0[0].letra === "A" &&
@@ -702,8 +770,24 @@ export function parseProva(texto: string): QuestaoLida[] {
       continue;
     }
 
-    // Alternativas "A) texto" / "(A) texto"
-    const alts = lerAlternativas(linha);
+    // Alternativas "A) texto" / "(A) texto" / letra solta estilo ENEM
+    let alts = lerAlternativas(linha);
+    if (alts.length === 0 && atual.formato === "multipla") {
+      const tentaBare = (esperada: string) => {
+        const bare = lerAlternativaBare(i, esperada);
+        if (bare) alts = [{ letra: esperada, texto: bare }];
+      };
+      if (questaoCompleta(atual) && bufferPos.length > 0) {
+        // Possível questão sem número: a letra solta "A" abre a implícita
+        // (testada em `abreImplicita` logo abaixo).
+        tentaBare("A");
+      }
+      if (alts.length === 0 && ultimaAlt && ultimaAlt !== "E") {
+        tentaBare(ORDEM_ALT[ORDEM_ALT.indexOf(ultimaAlt) + 1]);
+      } else if (alts.length === 0 && !ultimaAlt) {
+        tentaBare("A");
+      }
+    }
     if (alts.length > 0) {
       // "(A)" após questão completa + prosa guardada = questão sem número.
       const abreImplicita =

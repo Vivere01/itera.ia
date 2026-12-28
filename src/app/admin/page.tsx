@@ -1042,6 +1042,8 @@ function rotuloEndpoint(endpoint: string): string {
       return "Resolução comentada";
     case "edital":
       return "Análise de edital";
+    case "importacao":
+      return "Importação de prova (IA)";
     default:
       return endpoint;
   }

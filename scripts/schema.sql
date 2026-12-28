@@ -233,7 +233,7 @@ CREATE TABLE IF NOT EXISTS ia_uso (
   simulado_id       uuid REFERENCES simulados(id) ON DELETE SET NULL,
   tentativa_id      uuid REFERENCES tentativas(id) ON DELETE SET NULL,
   questao_id        uuid REFERENCES questoes(id) ON DELETE SET NULL,
-  endpoint          text NOT NULL CHECK (endpoint IN ('geracao_questoes', 'autopsia', 'resolucao', 'edital', 'outro')),
+  endpoint          text NOT NULL CHECK (endpoint IN ('geracao_questoes', 'autopsia', 'resolucao', 'edital', 'importacao', 'outro')),
   modelo            text,
   tokens_entrada    integer NOT NULL DEFAULT 0 CHECK (tokens_entrada >= 0),
   tokens_saida      integer NOT NULL DEFAULT 0 CHECK (tokens_saida >= 0),
@@ -244,6 +244,10 @@ CREATE TABLE IF NOT EXISTS ia_uso (
   materia           text,
   criado_em         timestamptz NOT NULL DEFAULT now()
 );
+-- Endpoint 'importacao' (extração via IA na importação de provas) — idempotente
+ALTER TABLE ia_uso DROP CONSTRAINT IF EXISTS ia_uso_endpoint_check;
+ALTER TABLE ia_uso ADD CONSTRAINT ia_uso_endpoint_check
+  CHECK (endpoint IN ('geracao_questoes', 'autopsia', 'resolucao', 'edital', 'importacao', 'outro'));
 CREATE INDEX IF NOT EXISTS idx_ia_uso_user_criado ON ia_uso (user_id, criado_em DESC);
 CREATE INDEX IF NOT EXISTS idx_ia_uso_criado ON ia_uso (criado_em DESC);
 CREATE INDEX IF NOT EXISTS idx_ia_uso_endpoint_criado ON ia_uso (endpoint, criado_em DESC);

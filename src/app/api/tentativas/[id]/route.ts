@@ -79,8 +79,12 @@ export async function GET(_req: NextRequest, { params }: Params) {
     categoria: string | null;
     sugestao_ia: string | null;
     justificativa: string | null;
+    sabia_conteudo: boolean | null;
+    percebeu_comando: boolean | null;
+    estava_corrido: boolean | null;
   }>`
-    SELECT questao_id, categoria, sugestao_ia, justificativa
+    SELECT questao_id, categoria, sugestao_ia, justificativa,
+           sabia_conteudo, percebeu_comando, estava_corrido
     FROM autopsias_erro
     WHERE tentativa_id = ${id}`;
 
@@ -138,6 +142,9 @@ export async function GET(_req: NextRequest, { params }: Params) {
       categoria: a.categoria,
       sugestaoIa: a.sugestao_ia,
       justificativa: a.justificativa,
+      sabiaConteudo: a.sabia_conteudo,
+      percebeuComando: a.percebeu_comando,
+      estavaCorrido: a.estava_corrido,
     })),
     resolucoes: resolucoes.map((r) => ({
       questaoId: r.questao_id,

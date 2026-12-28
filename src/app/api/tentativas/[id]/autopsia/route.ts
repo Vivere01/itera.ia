@@ -18,12 +18,23 @@ export async function POST(req: NextRequest, { params }: Params) {
   const sessao = await exigirSessao();
   const { id } = await params;
 
-  let body: { questaoId?: string; categoria?: string };
+  let body: {
+    questaoId?: string;
+    categoria?: string;
+    sabiaConteudo?: boolean | null;
+    percebeuComando?: boolean | null;
+    estavaCorrido?: boolean | null;
+  };
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ erro: "JSON inválido." }, { status: 400 });
   }
+  const autorrelato = {
+    sabiaConteudo: typeof body.sabiaConteudo === "boolean" ? body.sabiaConteudo : null,
+    percebeuComando: typeof body.percebeuComando === "boolean" ? body.percebeuComando : null,
+    estavaCorrido: typeof body.estavaCorrido === "boolean" ? body.estavaCorrido : null,
+  };
 
   const questaoId = String(body.questaoId ?? "");
   if (!questaoId) {
@@ -62,10 +73,13 @@ export async function POST(req: NextRequest, { params }: Params) {
   }
 
   await query`
-    INSERT INTO autopsias_erro (tentativa_id, questao_id, categoria)
-    VALUES (${id}, ${questaoId}, ${categoria})
+    INSERT INTO autopsias_erro (tentativa_id, questao_id, categoria, sabia_conteudo, percebeu_comando, estava_corrido)
+    VALUES (${id}, ${questaoId}, ${categoria}, ${autorrelato.sabiaConteudo}, ${autorrelato.percebeuComando}, ${autorrelato.estavaCorrido})
     ON CONFLICT (tentativa_id, questao_id) DO UPDATE SET
       categoria = EXCLUDED.categoria,
+      sabia_conteudo = coalesce(EXCLUDED.sabia_conteudo, autopsias_erro.sabia_conteudo),
+      percebeu_comando = coalesce(EXCLUDED.percebeu_comando, autopsias_erro.percebeu_comando),
+      estava_corrido = coalesce(EXCLUDED.estava_corrido, autopsias_erro.estava_corrido),
       atualizado_em = now()`;
 
   return NextResponse.json({ ok: true, questaoId, categoria });

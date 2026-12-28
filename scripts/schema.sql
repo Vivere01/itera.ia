@@ -137,9 +137,17 @@ CREATE TABLE IF NOT EXISTS autopsias_erro (
   categoria     text CHECK (categoria IN ('atencao', 'conhecimento', 'interpretacao', 'tempo')),
   sugestao_ia   text CHECK (sugestao_ia IN ('atencao', 'conhecimento', 'interpretacao', 'tempo')),
   justificativa text,
+  -- Autorrelato estruturado do aluno (diferenciação da causa):
+  -- sabia o conteúdo? percebeu o comando? estava corrido? (NULL = não respondeu)
+  sabia_conteudo   boolean,
+  percebeu_comando boolean,
+  estava_corrido   boolean,
   atualizado_em timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (tentativa_id, questao_id)
 );
+ALTER TABLE autopsias_erro ADD COLUMN IF NOT EXISTS sabia_conteudo boolean;
+ALTER TABLE autopsias_erro ADD COLUMN IF NOT EXISTS percebeu_comando boolean;
+ALTER TABLE autopsias_erro ADD COLUMN IF NOT EXISTS estava_corrido boolean;
 CREATE INDEX IF NOT EXISTS idx_autopsias_tentativa ON autopsias_erro(tentativa_id);
 
 -- Resolução comentada + direção de estudo geradas por IA (cache por

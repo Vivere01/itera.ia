@@ -10,7 +10,8 @@ export const maxDuration = 60;
 /**
  * POST /api/ia/autopsia — Autópsia do Erro (sugestão automática).
  *
- * Body: { tentativaId: string, questaoId: string }
+ * Body: { tentativaId, questaoId, sabiaConteudo?, percebeuComando?, estavaCorrido? }
+ * (autorrelato estruturado do aluno — true/false/null; diferenciação da causa)
  * Resp: { ok, questaoId, sugestao, justificativa }
  *
  * A IA apenas SUGERE a causa; a classificação final é sempre do
@@ -20,12 +21,23 @@ export const maxDuration = 60;
 export async function POST(req: NextRequest) {
   const sessao = await exigirSessao();
 
-  let body: { tentativaId?: string; questaoId?: string };
+  let body: {
+    tentativaId?: string;
+    questaoId?: string;
+    sabiaConteudo?: boolean | null;
+    percebeuComando?: boolean | null;
+    estavaCorrido?: boolean | null;
+  };
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ erro: "JSON inválido." }, { status: 400 });
   }
+  const autorrelato = {
+    sabiaConteudo: typeof body.sabiaConteudo === "boolean" ? body.sabiaConteudo : null,
+    percebeuComando: typeof body.percebeuComando === "boolean" ? body.percebeuComando : null,
+    estavaCorrido: typeof body.estavaCorrido === "boolean" ? body.estavaCorrido : null,
+  };
 
   const tentativaId = String(body.tentativaId ?? "");
   const questaoId = String(body.questaoId ?? "");
@@ -131,6 +143,11 @@ Tempo gasto pelo aluno nesta questão: ${
 Formato da questão: ${r.formato === "certo_errado" ? "Certo/Errado (A=Certo, B=Errado)" : "múltipla escolha"}
 Resposta do aluno: ${r.resposta ?? "(em branco)"}
 Gabarito: ${r.gabarito === "X" ? "não informado no arquivo" : r.gabarito}
+Autorrelato do aluno (evidência direta dele — pese mais que sua inferência pelo texto):
+- Sabia o conteúdo necessário? ${autorrelato.sabiaConteudo === null ? "não respondeu" : autorrelato.sabiaConteudo ? "SIM" : "NÃO"}
+- Percebeu o comando da questão (EXCETO, NÃO, condição, quem pergunta)? ${autorrelato.percebeuComando === null ? "não respondeu" : autorrelato.percebeuComando ? "SIM" : "NÃO"}
+- Estava corrido/sem tempo nesta questão? ${autorrelato.estavaCorrido === null ? "não respondeu" : autorrelato.estavaCorrido ? "SIM" : "NÃO"}
+Como usar: sabia=NÃO ⇒ incline fortemente para "conhecimento". Sabia=SIM e percebeu=NÃO ⇒ incline fortemente para "interpretacao". Sabia=SIM, percebeu=SIM e (estavaCorrido=SIM ou tempo muito baixo em questão longa) ⇒ "tempo"; percebeu=SIM, sem pressa e questão curta ⇒ "atencao". Se o autorrelato contradizer os demais sinais, siga o autorrelato e explique na justificativa.
 
 Enunciado:
 ${r.enunciado}
@@ -171,13 +188,17 @@ Lembre: diagnóstico é probabilístico — escolha a causa MAIS provável com a
     .trim()
     .slice(0, 400);
 
-  // Guarda a sugestão sem tocar na categoria final já escolhida pelo aluno.
+  // Guarda a sugestão (e o autorrelato) sem tocar na categoria final do aluno.
+  // Resposta null do autorrelato não apaga resposta já salva anteriormente.
   await query`
-    INSERT INTO autopsias_erro (tentativa_id, questao_id, sugestao_ia, justificativa)
-    VALUES (${tentativaId}, ${questaoId}, ${sugestao}, ${justificativa || null})
+    INSERT INTO autopsias_erro (tentativa_id, questao_id, sugestao_ia, justificativa, sabia_conteudo, percebeu_comando, estava_corrido)
+    VALUES (${tentativaId}, ${questaoId}, ${sugestao}, ${justificativa || null}, ${autorrelato.sabiaConteudo}, ${autorrelato.percebeuComando}, ${autorrelato.estavaCorrido})
     ON CONFLICT (tentativa_id, questao_id) DO UPDATE SET
       sugestao_ia = EXCLUDED.sugestao_ia,
       justificativa = EXCLUDED.justificativa,
+      sabia_conteudo = coalesce(EXCLUDED.sabia_conteudo, autopsias_erro.sabia_conteudo),
+      percebeu_comando = coalesce(EXCLUDED.percebeu_comando, autopsias_erro.percebeu_comando),
+      estava_corrido = coalesce(EXCLUDED.estava_corrido, autopsias_erro.estava_corrido),
       atualizado_em = now()`;
 
   return NextResponse.json({
@@ -185,5 +206,6 @@ Lembre: diagnóstico é probabilístico — escolha a causa MAIS provável com a
     questaoId,
     sugestao,
     justificativa: justificativa || null,
+    autorrelato,
   });
 }

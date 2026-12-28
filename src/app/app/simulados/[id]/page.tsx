@@ -63,6 +63,9 @@ type AutopsiaSalva = {
   categoria: CategoriaAutopsia | null;
   sugestaoIa: CategoriaAutopsia | null;
   justificativa: string | null;
+  sabiaConteudo?: boolean | null;
+  percebeuComando?: boolean | null;
+  estavaCorrido?: boolean | null;
 };
 
 export default function ProvaPage() {
@@ -401,14 +404,20 @@ function ResultadoView({ r }: { r: Resultado }) {
   }));
 
   const aoSalvar = useCallback(
-    (questaoId: string, categoria: CategoriaAutopsia) => {
+    (
+      questaoId: string,
+      categoria: CategoriaAutopsia,
+      autorrelato?: { sabiaConteudo: boolean | null; percebeuComando: boolean | null; estavaCorrido: boolean | null }
+    ) => {
       setAutopsias((prev) => ({
         ...prev,
         [questaoId]: {
+          ...prev[questaoId],
           questaoId,
           categoria,
           sugestaoIa: prev[questaoId]?.sugestaoIa ?? null,
           justificativa: prev[questaoId]?.justificativa ?? null,
+          ...(autorrelato ? autorrelato : {}),
         },
       }));
     },
@@ -419,15 +428,18 @@ function ResultadoView({ r }: { r: Resultado }) {
     (
       questaoId: string,
       sugestao: CategoriaAutopsia,
-      justificativa: string | null
+      justificativa: string | null,
+      autorrelato?: { sabiaConteudo: boolean | null; percebeuComando: boolean | null; estavaCorrido: boolean | null }
     ) => {
       setAutopsias((prev) => ({
         ...prev,
         [questaoId]: {
+          ...prev[questaoId],
           questaoId,
           categoria: prev[questaoId]?.categoria ?? null,
           sugestaoIa: sugestao,
           justificativa,
+          ...(autorrelato ? autorrelato : {}),
         },
       }));
     },
@@ -664,16 +676,31 @@ function AutopsiaErro({
   tentativaId: string;
   questao: Resultado["questoes"][number];
   autopsia: AutopsiaSalva | null;
-  onSalvar: (questaoId: string, categoria: CategoriaAutopsia) => void;
+  onSalvar: (
+    questaoId: string,
+    categoria: CategoriaAutopsia,
+    autorrelato?: { sabiaConteudo: boolean | null; percebeuComando: boolean | null; estavaCorrido: boolean | null }
+  ) => void;
   onDiagnosticar: (
     questaoId: string,
     sugestao: CategoriaAutopsia,
-    justificativa: string | null
+    justificativa: string | null,
+    autorrelato?: { sabiaConteudo: boolean | null; percebeuComando: boolean | null; estavaCorrido: boolean | null }
   ) => void;
 }) {
   const [diagnosticando, setDiagnosticando] = useState(false);
   const [salvando, setSalvando] = useState<CategoriaAutopsia | null>(null);
   const [erroMsg, setErroMsg] = useState("");
+  // Autorrelato estruturado (diferenciação da causa) — começa do salvo.
+  const [autorrelato, setAutorrelato] = useState<{
+    sabiaConteudo: boolean | null;
+    percebeuComando: boolean | null;
+    estavaCorrido: boolean | null;
+  }>(() => ({
+    sabiaConteudo: autopsia?.sabiaConteudo ?? null,
+    percebeuComando: autopsia?.percebeuComando ?? null,
+    estavaCorrido: autopsia?.estavaCorrido ?? null,
+  }));
 
   const sugestao = autopsia?.sugestaoIa ?? null;
   const escolhida = autopsia?.categoria ?? null;
@@ -688,6 +715,7 @@ function AutopsiaErro({
         body: JSON.stringify({
           tentativaId,
           questaoId: questao.questaoId,
+          ...autorrelato,
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -699,7 +727,8 @@ function AutopsiaErro({
       onDiagnosticar(
         questao.questaoId,
         json.sugestao,
-        json.justificativa ?? null
+        json.justificativa ?? null,
+        autorrelato
       );
     } catch (e) {
       setErroMsg(
@@ -719,13 +748,13 @@ function AutopsiaErro({
       const res = await fetch(`/api/tentativas/${tentativaId}/autopsia`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ questaoId: questao.questaoId, categoria }),
+        body: JSON.stringify({ questaoId: questao.questaoId, categoria, ...autorrelato }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(json?.erro ?? "Não consegui salvar a classificação.");
       }
-      onSalvar(questao.questaoId, categoria);
+      onSalvar(questao.questaoId, categoria, autorrelato);
     } catch (e) {
       setErroMsg(
         e instanceof Error ? e.message : "Não consegui salvar a classificação."
@@ -734,6 +763,12 @@ function AutopsiaErro({
       setSalvando(null);
     }
   };
+
+  const perguntasAutorrelato = [
+    { campo: "sabiaConteudo", texto: "Você sabia o conteúdo necessário para resolver?" },
+    { campo: "percebeuComando", texto: "Você percebeu o comando (EXCETO, NÃO, alguma condição)?" },
+    { campo: "estavaCorrido", texto: "Você estava corrido ou sem tempo nesta questão?" },
+  ] as const;
 
   return (
     <div className="mt-4 rounded-lg border border-violet-200 bg-violet-50 p-4">
@@ -754,6 +789,39 @@ function AutopsiaErro({
         </p>
       )}
 
+      {/* Autorrelato: só o aluno sabe se sabia o conteúdo / percebeu o comando */}
+      <div className="mt-3 space-y-2.5">
+        <p className="text-xs font-medium text-gray-700">
+          Responda com sinceridade — isso deixa o diagnóstico bem mais preciso:
+        </p>
+        {perguntasAutorrelato.map(({ campo, texto }) => (
+          <div key={campo} className="flex flex-wrap items-center gap-2">
+            <span className="w-full text-xs text-gray-600 sm:w-auto sm:min-w-72">{texto}</span>
+            {(
+              [
+                { rotulo: "Sim", valor: true },
+                { rotulo: "Não", valor: false },
+                { rotulo: "Não sei", valor: null },
+              ] as const
+            ).map(({ rotulo, valor }) => (
+              <button
+                key={rotulo}
+                type="button"
+                aria-pressed={autorrelato[campo] === valor}
+                onClick={() => setAutorrelato((prev) => ({ ...prev, [campo]: valor }))}
+                className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                  autorrelato[campo] === valor
+                    ? "border-violet-500 bg-violet-600 text-white"
+                    : "border-gray-300 bg-white text-gray-600 hover:border-violet-300"
+                }`}
+              >
+                {rotulo}
+              </button>
+            ))}
+          </div>
+        ))}
+      </div>
+
       {sugestao ? (
         <div className="mt-2 text-sm">
           <p className="text-gray-900">
@@ -766,6 +834,14 @@ function AutopsiaErro({
           <p className="mt-2 text-xs text-gray-600">
             Confira com a sua experiência nesta prova e escolha a causa:
           </p>
+          <button
+            type="button"
+            className="btn-ghost mt-1 px-3 py-1.5 text-xs"
+            onClick={diagnosticar}
+            disabled={diagnosticando}
+          >
+            {diagnosticando ? "Diagnosticando…" : "Refazer diagnóstico com as respostas acima"}
+          </button>
         </div>
       ) : (
         <div className="mt-2 flex flex-wrap items-center gap-2">
